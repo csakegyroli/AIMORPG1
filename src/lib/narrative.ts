@@ -684,6 +684,13 @@ export function getAvailableDialogueTopics(context: NarrativeContext, npcId: Npc
     { id:`${npcId}:secret`, npcId, kind:"secret", label:"Amit másoknak nem mond el", available:level==="secret", reason:"Ez már bizalmi titok." },
     { id:`${npcId}:relationship`, npcId, kind:"relationship", label:"A kapcsolatotokról", available:true, reason:"A közös múlt része." },
   ];
+  if (npcId === "garran") {
+    topics.push(
+      { id:"garran:responsibility", npcId, kind:"function", label:"Mitől jó egy penge?", available:true, reason:"Borin szerint a penge minőségét az mutatja meg, hogy a viselője rábízhatja-e az életét." },
+      { id:"garran:cheap-material", npcId, kind:"backstory", label:"Az olcsó vas ára", available:level!=="surface", reason:"Egy korábbi, olcsó anyagból végzett munkája miatt valaki megsérült; Borin ezt a saját felelősségének tekinti." },
+      { id:"garran:master-mark", npcId, kind:"secret", label:"A régi mesterpecsét", available:level==="secret", reason:"Borin ismeri egy régi mesterpecsét eredetét, és tudja, hogy egy fekete jelölt fémdarab nem egyszerű kereskedelmi áru." },
+    );
+  }
   return topics.filter(t => t.available).map(t => ({ ...t, available: (context.relationshipFacets[npcId]?.suspicion ?? 0) < 65 || t.kind === "introduction" })).filter(t=>t.available);
 }
 
