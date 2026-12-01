@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ITEMS, NPCS, QUESTS, REGIONS, STAT_DEFINITIONS, OUTSKIRTS_DISTRICTS, REGION_DISTRICTS, NPC_STORIES, NPC_FUNCTIONS } from "@/lib/content";
 import { getEffectiveStats, getItem, getActiveEquipmentSetProgress, groupScore, marketPrice, sellingPrice, XP_FOR_LEVEL } from "@/lib/rules";
-import { ITEM_CATEGORY_LABELS, ITEM_LEGAL_LABELS, itemCategory, itemLegalStatus, regionalMarketItems, REGIONAL_MARKET_NAMES, isMarketEligible, getEquipmentSet, getEquipmentSetCollectionProgress, craftRecipeForItem, dismantleYieldsForItem } from "@/lib/itemSystem";
+import { ITEM_CATEGORY_LABELS, ITEM_LEGAL_LABELS, itemCategory, itemLegalStatus, regionalMarketItems, REGIONAL_MARKET_NAMES, isMarketEligible, getEquipmentSet, getEquipmentSetCollectionProgress, craftRecipeForItem, dismantleYieldsForItem, isForgeProtectedItem } from "@/lib/itemSystem";
 import { getReputation, useGameStore } from "@/lib/store";
 import { buildNarrativeContext, getAvailableDialogueTopics, evaluateSideQuestChoice } from "@/lib/narrative";
 import { rewardPreview } from "@/lib/rewardEconomy";
@@ -765,10 +765,25 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
   const [forgeTarget, setForgeTarget] = useState<string>("");
   const [shopItem, setShopItem] = useState<string|null>(null);
   const [restHours, setRestHours] = useState(1);
-  const availableTargets = game.inventory.filter(inv=>Boolean(getItem(inv.itemId).slot));
+  const forgeTransactionId = useRef("");
+  const selectForgeTarget = (target: string) => {
+    setForgeTarget(target);
+    forgeTransactionId.current = `borin-forge-${npc.id}-${Date.now()}-${Math.random().toString(36).slice(2,10)}`;
+  };
+  const runForgeTarget = () => {
+    const transactionId = forgeTransactionId.current || `borin-forge-${npc.id}-${Date.now()}-${Math.random().toString(36).slice(2,10)}`;
+    forgeTransactionId.current = transactionId;
+    const result = game.useNpcFunction(npc.id, fn.id, forgeTarget, transactionId);
+    notify(result.message);
+    if (result.success) setForgeTarget("");
+  };
+  const availableTargets = game.inventory.filter(inv => {
+    const item = getItem(inv.itemId);
+    return Boolean(item.slot) && (npc.id !== "garran" || (!isForgeProtectedItem(item) && dismantleYieldsForItem(item).length > 0));
+  });
   const regionItems = regionalMarketItems(npc.region).filter(item => isMarketEligible(item));
   const shopItems = fn.itemIds?.length ? fn.itemIds.map(id=>getItem(id)).filter(Boolean) : regionItems;
-  const forgeCraftables = ITEMS.filter(item => item.slot && (item.regions?.includes(npc.region) || item.setId?.startsWith(`${npc.region}_`)) && item.rarity === "Közönséges").slice(0,8);
+  const forgeCraftables = ITEMS.filter(item => item.slot && (item.regions?.includes(npc.region) || item.setId?.startsWith(`${npc.region}_`)) && item.rarity === "Közönséges" && (npc.id !== "garran" || (!isForgeProtectedItem(item) && craftRecipeForItem(item, npc.region).length > 0))).slice(0,8);
   const activeShop = shopItems.find(item=>item?.id===shopItem) ?? null;
   const activeFood = shopItems.find(item=>item?.id===shopItem && itemCategory(item)==="consumable") ?? null;
   const selectedCraft = forgeTarget.startsWith("craft:") ? ITEMS.find(i=>i.id===forgeTarget.slice(6)) : null;
@@ -783,12 +798,12 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
     <button className="npc-function-open" onClick={()=>setOpen(v=>!v)}>{open?"Bezárom":"Megnyitom"} · {openLabel}</button>
     {open&&<div className="npc-function-workbench">
       {fn.kind==="forge"&&<>
-        <div className="function-section-head"><div><span>MŰHELY</span><strong>Mit szeretnél készíteni?</strong></div><small>Válassz az ikonok közül.</small></div>
-        <div className="function-item-grid">{forgeCraftables.map(item=><button type="button" key={item.id} className={`function-item-card ${forgeTarget===`craft:${item.id}`?"selected":""}`} onClick={()=>setForgeTarget(`craft:${item.id}`)}><span className="function-item-icon"><ItemArtwork itemId={item.id} fallback={item.icon} /></span><b>{item.name}</b><small>{item.rarity} · {item.slot}</small><em>{itemStatsText(item)}</em></button>)}</div>
-        {selectedCraft&&<div className="function-item-detail forge-detail"><div className="function-item-icon big"><ItemArtwork itemId={selectedCraft.id} fallback={selectedCraft.icon} /></div><div><span>RECEPT · {selectedCraft.rarity}</span><h4>{selectedCraft.name}</h4><p>{selectedCraft.description}</p><small>Alapanyagok: {craftMaterials.map(req=>`${getItem(req.id).name} ${materialCounts.get(req.id)??0}/${req.count}`).join(" · ")}</small></div><button className="gold-button" disabled={craftMaterials.some(req=>(materialCounts.get(req.id)??0)<req.count)} onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id,forgeTarget);notify(r.message);if(r.success)setForgeTarget("")}}>Elkészítem</button></div>}
+        <div className="function-section-head"><div><span>MŰHELY</span><strong>Mit szeretnél készíteni?</strong></div><small>Táska: {game.inventory.length}/80 · Külön aranydíj nincs. Válassz az ikonok közül.</small></div>
+        <div className="function-item-grid">{forgeCraftables.map(item=><button type="button" key={item.id} className={`function-item-card ${forgeTarget===`craft:${item.id}`?"selected":""}`} onClick={()=>selectForgeTarget(`craft:${item.id}`)}><span className="function-item-icon"><ItemArtwork itemId={item.id} fallback={item.icon} /></span><b>{item.name}</b><small>{item.rarity} · {item.slot}</small><em>{itemStatsText(item)}</em></button>)}</div>
+        {selectedCraft&&<div className="function-item-detail forge-detail"><div className="function-item-icon big"><ItemArtwork itemId={selectedCraft.id} fallback={selectedCraft.icon} /></div><div><span>RECEPT · {selectedCraft.rarity}</span><h4>{selectedCraft.name}</h4><p>{selectedCraft.description}</p><small>Alapanyagok: {craftMaterials.map(req=>`${getItem(req.id).name} ${materialCounts.get(req.id)??0}/${req.count}`).join(" · ")}</small></div><button className="gold-button" disabled={!craftMaterials.length || craftMaterials.some(req=>(materialCounts.get(req.id)??0)<req.count)} onClick={runForgeTarget}>Elkészítem</button></div>}
         <div className="function-section-head"><div><span>SZÉTSZERELÉS</span><strong>Mit bontsak anyagra?</strong></div><small>A kiválasztott felszerelés eltűnik, az anyag visszakerül a táskába.</small></div>
-        <div className="function-item-grid">{availableTargets.slice(0,10).map(inv=>{const item=getItem(inv.itemId);return <button key={inv.instanceId} className={`function-item-card compact ${forgeTarget===inv.instanceId?"selected":""}`} onClick={()=>setForgeTarget(inv.instanceId)}><span className="function-item-icon"><ItemArtwork itemId={item.id} fallback={item.icon} /></span><b>{item.name}</b><small>Szétszerelhető</small><em>{itemStatsText(item)}</em></button>})}</div>
-        {forgeTarget && !forgeTarget.startsWith("craft:") && (()=>{const targetInv=game.inventory.find(inv=>inv.instanceId===forgeTarget); const targetItem=targetInv?getItem(targetInv.itemId):null; const yields=targetItem?dismantleYieldsForItem(targetItem):[]; const countLabel=yields.map(r=>`${getItem(r.id).name} × ${r.count}`).join(" · "); return <div className="function-item-detail dismantle-detail"><div className="function-item-icon big">{targetItem ? <ItemArtwork itemId={targetItem.id} fallback={targetItem.icon} /> : <span>◈</span>}</div><div><span>SZÉTSZERELÉS · ANYAGVISSZANYERÉS</span><h4>{targetItem?.name ?? "Kiválasztott felszerelés"}</h4><p>{targetItem?.description ?? ""}</p><small>Visszakapsz: {countLabel || "nincs visszanyerhető anyag"}</small></div><button className="gold-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id,forgeTarget);notify(r.message);if(r.success)setForgeTarget("")}}>Szétszerelem</button></div>})()}
+        <div className="function-item-grid">{availableTargets.slice(0,10).map(inv=>{const item=getItem(inv.itemId);return <button key={inv.instanceId} className={`function-item-card compact ${forgeTarget===inv.instanceId?"selected":""}`} onClick={()=>selectForgeTarget(inv.instanceId)}><span className="function-item-icon"><ItemArtwork itemId={item.id} fallback={item.icon} /></span><b>{item.name}</b><small>Szétszerelhető</small><em>{itemStatsText(item)}</em></button>})}</div>
+        {forgeTarget && !forgeTarget.startsWith("craft:") && (()=>{const targetInv=game.inventory.find(inv=>inv.instanceId===forgeTarget); const targetItem=targetInv?getItem(targetInv.itemId):null; const yields=targetItem?dismantleYieldsForItem(targetItem):[]; const countLabel=yields.map(r=>`${getItem(r.id).name} × ${r.count}`).join(" · "); return <div className="function-item-detail dismantle-detail"><div className="function-item-icon big">{targetItem ? <ItemArtwork itemId={targetItem.id} fallback={targetItem.icon} /> : <span>◈</span>}</div><div><span>SZÉTSZERELÉS · ANYAGVISSZANYERÉS</span><h4>{targetItem?.name ?? "Kiválasztott felszerelés"}</h4><p>{targetItem?.description ?? ""}</p><small>Visszakapsz: {countLabel || "nincs visszanyerhető anyag"}</small></div><button className="gold-button" onClick={runForgeTarget}>Szétszerelem</button></div>})()}
       </>}
       {["trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket"].includes(fn.kind)&&<>
         <div className="function-section-head"><div><span>HELYI KÉSZLET</span><strong>Válassz tárgyat</strong></div><small>{REGIONAL_MARKET_NAMES[npc.region]}</small></div>
