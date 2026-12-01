@@ -19,7 +19,7 @@ try {
   const helperPath = path.join(temp, "innService.cjs");
   fs.writeFileSync(helperPath, compiled.outputText);
 
-  const { executeAlmaInnTransaction, executeAlmaInnSubmission, createInnTransactionGuard, createInnSubmissionController, getInnRestPreview, getInnFoodPreview, planInnFoodPurchase } = require(helperPath);
+  const { executeAlmaInnTransaction, executeAlmaInnSubmission, createInnTransactionGuard, createInnSubmissionController, getInnRestPreview, getInnFoodPreview, planInnFoodPurchase, isInnUiSubmissionCurrent } = require(helperPath);
   const heartyStew = { id: "heartyStew", type: "consumable", basePrice: 24, effects: { healPercent: 20 } };
   const gateRations = { id: "gateRations", type: "consumable", basePrice: 12, effects: undefined };
   const makeArgs = (targetId, transactionId) => ({
@@ -256,6 +256,19 @@ try {
     assert.match(uiSource, /Időtartam: 1 óra/);
   }
 
+  // N — stale UI callbacks cannot settle a newer submission after cancel/restart.
+  {
+    const oldId = "alma:ui:oldtx000001";
+    const newId = "alma:ui:newtx000002";
+    assert.equal(isInnUiSubmissionCurrent(newId, oldId), false, "late callback from cancelled transaction must be ignored");
+    assert.equal(isInnUiSubmissionCurrent(newId, newId), true, "active transaction callback may settle the panel");
+    assert.equal(isInnUiSubmissionCurrent(null, oldId), false, "callback after cancel must be ignored");
+    const uiSource = fs.readFileSync(path.join(root, "src/components/GameClient.tsx"), "utf8");
+    assert.match(uiSource, /isInnUiSubmissionCurrent\(innTransactionId\.current, transactionId\)/);
+    assert.match(uiSource, /if \(!submission\.success && isInnUiSubmissionCurrent/);
+    assert.match(uiSource, /catch \{/);
+  }
+
   console.log("A — insufficient gold / unchanged balances / same-ID retry: PASS");
   console.log("B — maximum HP / unchanged balances / same-ID retry: PASS");
   console.log("C — fn.itemIds rejection / unchanged balances / same-ID allow-list retry: PASS");
@@ -271,6 +284,7 @@ try {
   console.log("K — unknown/non-consumable/full inventory rejection: PASS (3/3)");
   console.log("L — Strict Mode direct-state boundary: PASS");
   console.log("M — one-hour/60g rest, 10% HP, heartyStew 20%, gateRations non-healing: PASS");
+  console.log("N — stale callback after cancel/restart cannot reset newer UI submission: PASS");
 } finally {
   fs.rmSync(temp, { recursive: true, force: true });
 }
