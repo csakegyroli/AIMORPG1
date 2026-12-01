@@ -20,6 +20,10 @@
    - A kliensoldali műveletindítás reentráns dupla aktiválás ellen véd.
    - A rune infusion felület jelzi, hogy a jelenlegi futás 30 percet alkalmaz, miközben az itemleírás 1 órát ígér.
 
+3. **`b91fbc3ef54c15adb45868ed8d0be804e22e8ee4`** — [dupla kattintás elleni tranzakcióazonosító-újrahasználat](https://github.com/csakegyroli/AIMORPG1/commit/b91fbc3ef54c15adb45868ed8d0be804e22e8ee4)
+   - Azonos Eldra művelet 1 másodpercen belüli ismételt indításakor a felület ugyanazt a tranzakcióazonosítót használja, ezért a store a második végrehajtást elutasítja.
+   - Az időablakon kívüli, újabb szándékos vásárlás új tranzakcióazonosítót kap.
+
 ### Meglévő, forrásban ellenőrzött működés
 
 - Eldra NPC-jelenlétét, helyszínét és párbeszédtémáit a meglévő NPC- és narrative-rendszer kezeli; a helyi NPC-adatlapon a `speakNpc` és `getAvailableDialogueTopics` útvonal működik.
