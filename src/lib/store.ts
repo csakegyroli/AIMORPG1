@@ -12,6 +12,7 @@ import { addMemory, applyFacetDelta, createFacetDelta, createInitialNpcRuntime, 
 import { deriveRegionAccess } from "./campaign";
 import { eyeIdentityObservation, eyeQuestObservation, eyeRelationshipObservation, eyeTravelObservation } from "./eye";
 import { createInitialNarrativeState, recordDynamicEvent, sanitizeNarrativeState, syncNarrativeDirector, buildNarrativeContext, tickNarrativeRuntime, buildDialogueContext, getAvailableDialogueTopics, markDialogueTopicSeen, activateSideQuest, resolveSideQuestRuntime, evaluateSideQuestChoice, type NarrativeState } from "./narrative";
+import { ROVAN_CASE_ID, ROVAN_CASE_RUNTIME_ID, resolveRovanInvestigationAction } from "./rovanInvestigation";
 
 const SAVE_KEY = "aimorpg-final-demo-v1-29";
 const LEGACY_SAVE_KEYS: string[] = ["aimorpg-final-demo-v1-28","aimorpg-final-demo-v1-25-2","aimorpg-final-demo-v1-26","aimorpg-final-demo-v1-27"];
@@ -591,6 +592,68 @@ export function useGameStore(): GameState {
           next={...next,...gained,worldMemories:[memory,...next.worldMemories].slice(0,160)};
         }
       };
+      if(npcId==="rovan" && fn.id==="fn-rovan"){
+        const action=targetId?.startsWith("rovan:") ? targetId.slice("rovan:".length) : "";
+        const existing=s.narrativeState.runtime.sideQuests.records.find(r=>r.id===ROVAN_CASE_RUNTIME_ID);
+        if(action==="open" && existing && ["completed","failed","declined","expired"].includes(existing.status)){
+          result={success:false,message:"Rovan ügyirata már lezárt állapotban van."};
+          return s;
+        }
+        const outcome=resolveRovanInvestigationAction(s.narrativeState.dynamic.flags,action);
+        if(!outcome.success){
+          result={success:false,message:outcome.message};
+          return s;
+        }
+        let narrativeState=s.narrativeState;
+        if(action==="open"){
+          if(!existing){
+            const nowMs=Date.now();
+            const nowIso=new Date(nowMs).toISOString();
+            const record={
+              id:ROVAN_CASE_RUNTIME_ID,
+              opportunityId:ROVAN_CASE_ID,
+              blueprint:{
+                schemaVersion:"1.0" as const,
+                id:ROVAN_CASE_ID,
+                kind:"side" as const,
+                source:"local_problem" as const,
+                giver:"rovan" as const,
+                region:"outskirts" as const,
+                district:"watch",
+                scale:"local" as const,
+                hook:"Az eltűnt adószállítmány",
+                premise:"Rovan önkéntes segítséget kér egy régi, megoldatlan szállítmányügy áttekintéséhez. Az ügy nem része a fő küldetéssornak.",
+                objective:{kind:"investigate" as const,summary:"Válassz nyomozási irányt, majd csak ellenőrizhető bizonyítékok alapján készíts jelentést.",requiredItemIds:[]},
+                choiceSpace:[
+                  {id:"formal_documents",label:"Hivatalos iratok",method:"investigation"},
+                  {id:"independent_statements",label:"Független vallomások",method:"conversation"},
+                  {id:"shipment_records",label:"Szállítmány-nyilvántartás",method:"investigation"},
+                ],
+                consequencePlan:[
+                  {type:"world_flag" as const,summary:"A választott nyomozási irány az opcionális ügy flagjeiben rögzül."},
+                  {type:"memory" as const,summary:"A játék naplózza Rovan ügyének megnyitását és a választott irányt."},
+                ],
+                canonReferences:["rovan","outskirts:watch"],
+                dynamicOnly:true as const,
+              },
+              status:"offered" as const,
+              createdAt:nowIso,
+              updatedAt:nowIso,
+              sourceSignature:"authored:"+ROVAN_CASE_ID+":v1",
+            };
+            const sideQuests=narrativeState.runtime.sideQuests;
+            narrativeState={...narrativeState,runtime:{...narrativeState.runtime,sideQuests:{...sideQuests,records:[record,...sideQuests.records].slice(0,80)}}};
+          }
+          narrativeState=activateSideQuest(narrativeState,ROVAN_CASE_RUNTIME_ID,Date.now());
+        }
+        narrativeState={...narrativeState,dynamic:{...narrativeState.dynamic,flags:outcome.flags}};
+        const actionLabel=action==="open"?"ügyirat megnyitása":action.startsWith("approach:")?"nyomozási irány kiválasztása":"jelentés";
+        narrativeState=recordDynamicEvent(narrativeState,{type:"world_flag",at:stamp(),npcId:"rovan",region:"outskirts",tags:["watch","rovan","investigation",action],summary:"Rovan: "+actionLabel+".",importance:2});
+        const memory=addMemory({kind:"quest",title:"Rovan nyomozása",text:outcome.message,npcId:"rovan",region:"outskirts",district:"watch",tags:["watch","rovan","optional-case","investigation",outcome.code],importance:2,at:stamp()});
+        next={...s,narrativeState,worldMemories:[memory,...s.worldMemories].slice(0,160),journal:[entry("quest","Rovan nyomozása",outcome.message),...s.journal].slice(0,80),gmMessages:[gm("Őrségi ügyirat",outcome.message,"personal"),...s.gmMessages].slice(0,20)};
+        result={success:true,message:outcome.message};
+        return next;
+      }
       switch(fn.kind){
         case "inn": {
           // The inn has two mutually exclusive actions: buy food OR rest.

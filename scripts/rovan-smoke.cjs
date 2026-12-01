@@ -1,0 +1,47 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const ts = require("typescript");
+
+const helperPath = path.join(__dirname, "..", "src", "lib", "rovanInvestigation.ts");
+const helperSource = fs.readFileSync(helperPath, "utf8");
+const compiled = ts.transpileModule(helperSource, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText;
+const loaded = { exports: {} };
+new Function("exports", "require", "module", compiled)(loaded.exports, require, loaded);
+const { resolveRovanInvestigationAction, ROVAN_CASE_FLAG_KEYS } = loaded.exports;
+
+const empty = {};
+const opened = resolveRovanInvestigationAction(empty, "open");
+assert.equal(opened.success, true);
+assert.equal(opened.flags[ROVAN_CASE_FLAG_KEYS.status], "open");
+assert.equal(resolveRovanInvestigationAction(opened.flags, "open").code, "already_open");
+
+const beforeOpen = resolveRovanInvestigationAction(empty, "approach:formal_documents");
+assert.equal(beforeOpen.success, false);
+assert.equal(beforeOpen.code, "case_not_open");
+
+const selected = resolveRovanInvestigationAction(opened.flags, "approach:formal_documents");
+assert.equal(selected.success, true);
+assert.equal(selected.flags[ROVAN_CASE_FLAG_KEYS.approach], "formal_documents");
+assert.equal(resolveRovanInvestigationAction(selected.flags, "approach:formal_documents").code, "duplicate_approach");
+
+const switched = resolveRovanInvestigationAction(selected.flags, "approach:independent_statements");
+assert.equal(switched.success, true);
+assert.equal(switched.flags[ROVAN_CASE_FLAG_KEYS.approach], "independent_statements");
+
+assert.equal(resolveRovanInvestigationAction(opened.flags, "approach:unknown").code, "invalid_approach");
+assert.equal(resolveRovanInvestigationAction(opened.flags, "unknown").code, "invalid_action");
+assert.equal(resolveRovanInvestigationAction(opened.flags, "report").code, "evidence_contract_unavailable");
+assert.equal(resolveRovanInvestigationAction({ [ROVAN_CASE_FLAG_KEYS.status]: "closed" }, "open").code, "already_closed");
+
+const storeSource = fs.readFileSync(path.join(__dirname, "..", "src", "lib", "store.ts"), "utf8");
+const uiSource = fs.readFileSync(path.join(__dirname, "..", "src", "components", "GameClient.tsx"), "utf8");
+assert.match(storeSource, /npcId==="rovan" && fn\.id==="fn-rovan"/);
+assert.match(storeSource, /activateSideQuest\(narrativeState,ROVAN_CASE_RUNTIME_ID/);
+assert.match(storeSource, /recordDynamicEvent\(narrativeState/);
+assert.match(uiSource, /rovan:approach:/);
+assert.match(uiSource, /A bizonyítéki vizsgálat még nincs bekötve/);
+
+console.log("Rovan smoke tests passed.");

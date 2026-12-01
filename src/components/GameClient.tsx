@@ -777,11 +777,30 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
   const linkedQuest = QUESTS.find(q => q.giver === npc.id && q.audit?.functionHooks.some(h => h.npcId === npc.id && h.functionId === fn.id));
   const icon = fn.kind === "inn" ? "⌂" : fn.kind === "forge" ? "⚒" : fn.kind === "alchemy" ? "🧪" : ["trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket"].includes(fn.kind) ? "◫" : "✦";
   const openLabel = fn.kind === "inn" ? "Megszállok / ennék" : fn.kind === "forge" ? "Műhely megnyitása" : fn.kind === "alchemy" ? "Alkímiai műhely" : ["trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket"].includes(fn.kind) ? "Pult megnyitása" : fn.actionLabel;
+  const rovanCaseFlags = game.narrativeState.dynamic.flags;
+  const rovanCaseStatus = rovanCaseFlags["watch.rovan.missing-tax-shipment.status"];
+  const rovanCaseApproach = rovanCaseFlags["watch.rovan.missing-tax-shipment.approach"];
+  const rovanApproaches = [
+    { id:"formal_documents", label:"Hivatalos iratok", detail:"A dokumentumok eredetének és hitelesítésének vizsgálata." },
+    { id:"independent_statements", label:"Független vallomások", detail:"Két, egymástól független forrás felkutatása." },
+    { id:"shipment_records", label:"Szállítmány-nyilvántartás", detail:"A rakomány és az árumozgás nyomainak követése." },
+  ];
   return <section className="npc-unique-function-panel">
     <div className="npc-unique-function-head"><div><span>HELYI FUNKCIÓ</span><h3><b className="npc-function-icon">{icon}</b>{fn.title}</h3></div><small>{npc.role}</small></div>
     <p>{fn.description}</p>
     <button className="npc-function-open" onClick={()=>setOpen(v=>!v)}>{open?"Bezárom":"Megnyitom"} · {openLabel}</button>
     {open&&<div className="npc-function-workbench">
+      {npc.id==="rovan" && fn.id==="fn-rovan" && <section className="rovan-investigation-panel">
+        <div className="function-section-head"><div><span>OPCIONÁLIS ŐRSÉGI ÜGY</span><strong>Az eltűnt adószállítmány</strong></div><small>{rovanCaseStatus==="open"?"NYITOTT ÜGY":"NINCS MEGNYITVA"}</small></div>
+        <p>Rovan önkéntes segítséget kér. Ez az ügy a fő küldetéssortól független, és nem módosítja annak feltételeit vagy eredményeit.</p>
+        {rovanCaseStatus!=="open" && <button className="gold-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id,"rovan:open");notify(r.message)}}>Megnyitom az ügyiratot</button>}
+        {rovanCaseStatus==="open" && <>
+          <div className="function-section-head"><div><span>NYOMOZÁSI IRÁNY</span><strong>Merre induljak?</strong></div><small>{typeof rovanCaseApproach==="string"?"Rögzített irány":"Még nincs kiválasztva"}</small></div>
+          <div className="function-item-grid">{rovanApproaches.map(option=><button type="button" key={option.id} className={`function-item-card ${rovanCaseApproach===option.id?"selected":""}`} onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id,`rovan:approach:${option.id}`);notify(r.message)}}><b>{option.label}</b><small>{option.detail}</small>{rovanCaseApproach===option.id&&<em>Kiválasztva</em>}</button>)}</div>
+          <div className="inn-rest-note"><span>!</span><div><b>A bizonyítéki vizsgálat még nincs bekötve.</b><small>A forráskód jelenleg nem tartalmaz közös Evidence/Custody runtime-ot. Ezért a nyomozási irány rögzíthető, de a bizonyítékok hitelesítése és az ügy lezárása nem hajtható végre.</small></div></div>
+          <button className="outline-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id,"rovan:report");notify(r.message)}}>Jelentés leadása</button>
+        </>}
+      </section>}
       {fn.kind==="forge"&&<>
         <div className="function-section-head"><div><span>MŰHELY</span><strong>Mit szeretnél készíteni?</strong></div><small>Válassz az ikonok közül.</small></div>
         <div className="function-item-grid">{forgeCraftables.map(item=><button type="button" key={item.id} className={`function-item-card ${forgeTarget===`craft:${item.id}`?"selected":""}`} onClick={()=>setForgeTarget(`craft:${item.id}`)}><span className="function-item-icon"><ItemArtwork itemId={item.id} fallback={item.icon} /></span><b>{item.name}</b><small>{item.rarity} · {item.slot}</small><em>{itemStatsText(item)}</em></button>)}</div>
@@ -811,7 +830,7 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
         {activeFood&&<div className="function-item-detail food-detail"><div className="function-item-icon big"><ItemArtwork itemId={activeFood.id} fallback={activeFood.icon} /></div><div><span>ÉTEL · {activeFood.rarity}</span><h4>{activeFood.name}</h4><p>{activeFood.description}</p><small>{activeFood.effects?.healPercent?`+${activeFood.effects.healPercent}% maximális életerő`:activeFood.effects?.heal?`+${activeFood.effects.heal} életerő`:"Étkezési tárgy"}</small></div><button className="gold-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id,`buy:${activeFood.id}`);notify(r.message)}}>Megveszem · {activeFood.basePrice} arany</button></div>}
         <div className="inn-rest-note"><span>🍲</span><div><b>Az étel külön, fogyasztható tárgyként működik.</b><small>A fogadó az alvás idejét és a szállást kezeli; az ételt a készletből vagy a kereskedőktől választod.</small></div></div>
       </>}
-      {!( ["forge","inn","alchemy","trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket"].includes(fn.kind))&&<div className={`special-function-card ${linkedQuest?"quest-linked-function":""}`}><div className="special-function-icon">{icon}</div><div><strong>{fn.title}</strong>{linkedQuest&&<span className="quest-function-badge">A fő történet ehhez a funkcióhoz kötődik</span>}<p>{fn.description}</p><small>Ez a funkció a karaktered kapcsolatára, státuszára és a világ állapotára is hathat.</small></div><button className="outline-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id);notify(r.message)}}>{fn.actionLabel}</button></div>}
+      {npc.id!=="rovan" && !( ["forge","inn","alchemy","trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket"].includes(fn.kind))&&<div className={`special-function-card ${linkedQuest?"quest-linked-function":""}`}><div className="special-function-icon">{icon}</div><div><strong>{fn.title}</strong>{linkedQuest&&<span className="quest-function-badge">A fő történet ehhez a funkcióhoz kötődik</span>}<p>{fn.description}</p><small>Ez a funkció a karaktered kapcsolatára, státuszára és a világ állapotára is hathat.</small></div><button className="outline-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id);notify(r.message)}}>{fn.actionLabel}</button></div>}
     </div>}
   </section>;
 }
