@@ -775,6 +775,7 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
   const craftMaterials = selectedCraft ? craftRecipeForItem(selectedCraft, npc.region) : [];
   const materialCounts = new Map<string,number>(); game.inventory.forEach(inv=>materialCounts.set(inv.itemId,(materialCounts.get(inv.itemId)??0)+1));
   const linkedQuest = QUESTS.find(q => q.giver === npc.id && q.audit?.functionHooks.some(h => h.npcId === npc.id && h.functionId === fn.id));
+  const miriIntroductionKnown = npc.id === "miri" && game.worldMemories.some(memory => memory.npcId === "miri" && memory.tags.includes("miri-lead:network-introduction"));
   const icon = fn.kind === "inn" ? "⌂" : fn.kind === "forge" ? "⚒" : fn.kind === "alchemy" ? "🧪" : ["trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket"].includes(fn.kind) ? "◫" : "✦";
   const openLabel = fn.kind === "inn" ? "Megszállok / ennék" : fn.kind === "forge" ? "Műhely megnyitása" : fn.kind === "alchemy" ? "Alkímiai műhely" : ["trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket"].includes(fn.kind) ? "Pult megnyitása" : fn.actionLabel;
   return <section className="npc-unique-function-panel">
@@ -811,7 +812,14 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
         {activeFood&&<div className="function-item-detail food-detail"><div className="function-item-icon big"><ItemArtwork itemId={activeFood.id} fallback={activeFood.icon} /></div><div><span>ÉTEL · {activeFood.rarity}</span><h4>{activeFood.name}</h4><p>{activeFood.description}</p><small>{activeFood.effects?.healPercent?`+${activeFood.effects.healPercent}% maximális életerő`:activeFood.effects?.heal?`+${activeFood.effects.heal} életerő`:"Étkezési tárgy"}</small></div><button className="gold-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id,`buy:${activeFood.id}`);notify(r.message)}}>Megveszem · {activeFood.basePrice} arany</button></div>}
         <div className="inn-rest-note"><span>🍲</span><div><b>Az étel külön, fogyasztható tárgyként működik.</b><small>A fogadó az alvás idejét és a szállást kezeli; az ételt a készletből vagy a kereskedőktől választod.</small></div></div>
       </>}
-      {!( ["forge","inn","alchemy","trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket"].includes(fn.kind))&&<div className={`special-function-card ${linkedQuest?"quest-linked-function":""}`}><div className="special-function-icon">{icon}</div><div><strong>{fn.title}</strong>{linkedQuest&&<span className="quest-function-badge">A fő történet ehhez a funkcióhoz kötődik</span>}<p>{fn.description}</p><small>Ez a funkció a karaktered kapcsolatára, státuszára és a világ állapotára is hathat.</small></div><button className="outline-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id);notify(r.message)}}>{fn.actionLabel}</button></div>}
+      {fn.kind === "rumor" && <div className="special-function-card">
+        <div className="special-function-icon">✦</div>
+        <div><strong>Miri hálózatának bemutatása</strong><p>{fn.description}</p>
+          <small>{miriIntroductionKnown ? "Ezt a bemutatkozást már rögzítetted a Világkrónikában. Ismétléskor nem kapsz új jutalmat." : "Az első beszélgetés a meglévő naplóban rögzíti Miri hálózatának bemutatását."}</small>
+        </div>
+        <button className="outline-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id);notify(r.message)}}>{miriIntroductionKnown ? "Ismert bejegyzés felidézése" : "Megismerem a hálózatát"}</button>
+      </div>}
+      {!( ["forge","inn","alchemy","trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket","rumor"].includes(fn.kind))&&<div className={`special-function-card ${linkedQuest?"quest-linked-function":""}`}><div className="special-function-icon">{icon}</div><div><strong>{fn.title}</strong>{linkedQuest&&<span className="quest-function-badge">A fő történet ehhez a funkcióhoz kötődik</span>}<p>{fn.description}</p><small>Ez a funkció a karaktered kapcsolatára, státuszára és a világ állapotára is hathat.</small></div><button className="outline-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id);notify(r.message)}}>{fn.actionLabel}</button></div>}
     </div>}
   </section>;
 }
