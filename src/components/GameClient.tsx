@@ -766,11 +766,17 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
   const [shopItem, setShopItem] = useState<string|null>(null);
   const [restHours, setRestHours] = useState(1);
   const alchemyActionLock = useRef(false);
+  const lastAlchemyAction = useRef<{ targetId: string; transactionId: string; at: number } | null>(null);
   const runAlchemyAction = (targetId: string) => {
     if (alchemyActionLock.current) return;
     alchemyActionLock.current = true;
     try {
-      const transactionId = `eldra:${Date.now()}:${Math.random().toString(36).slice(2, 10)}`;
+      const now = Date.now();
+      const previous = lastAlchemyAction.current;
+      const transactionId = previous && previous.targetId === targetId && now - previous.at <= 1000
+        ? previous.transactionId
+        : `eldra:${now}:${Math.random().toString(36).slice(2, 10)}`;
+      lastAlchemyAction.current = { targetId, transactionId, at: now };
       const result = game.useNpcFunction(npc.id, fn.id, targetId, transactionId);
       notify(result.message);
     } finally {
