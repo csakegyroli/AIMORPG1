@@ -115,6 +115,11 @@ export function createInnTransactionGuard(limit = 256) {
 
 
 /** State machine for cancellable UI submissions before store commit. */
+/** Prevents a stale UI callback from settling a newer player's submission. */
+export function isInnUiSubmissionCurrent(activeTransactionId: string | null, callbackTransactionId: string): boolean {
+  return activeTransactionId !== null && activeTransactionId === callbackTransactionId;
+}
+
 export type InnSubmissionStatus = "idle" | "pending" | "committed" | "cancelled";
 export function createInnSubmissionController() {
   let status: InnSubmissionStatus = "idle";
