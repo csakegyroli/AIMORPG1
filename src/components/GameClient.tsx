@@ -770,6 +770,7 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
   const shopItems = fn.itemIds?.length ? fn.itemIds.map(id=>getItem(id)).filter(Boolean) : regionItems;
   const forgeCraftables = ITEMS.filter(item => item.slot && (item.regions?.includes(npc.region) || item.setId?.startsWith(`${npc.region}_`)) && item.rarity === "Közönséges").slice(0,8);
   const activeShop = shopItems.find(item=>item?.id===shopItem) ?? null;
+  const zoraPurchaseBlockReason = npc.id !== "zora" || !activeShop ? null : game.inventory.length >= 80 ? "A táskád megtelt (80/80)." : game.gold < activeShop.basePrice ? "Nincs elég arany." : null;
   const activeFood = shopItems.find(item=>item?.id===shopItem && itemCategory(item)==="consumable") ?? null;
   const selectedCraft = forgeTarget.startsWith("craft:") ? ITEMS.find(i=>i.id===forgeTarget.slice(6)) : null;
   const craftMaterials = selectedCraft ? craftRecipeForItem(selectedCraft, npc.region) : [];
@@ -793,7 +794,7 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
       {["trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket"].includes(fn.kind)&&<>
         <div className="function-section-head"><div><span>HELYI KÉSZLET</span><strong>Válassz tárgyat</strong></div><small>{REGIONAL_MARKET_NAMES[npc.region]}</small></div>
         <div className="function-item-grid">{shopItems.map(item=><button key={item.id} className={`function-item-card ${shopItem===item.id?"selected":""}`} onClick={()=>setShopItem(item.id)}><span className="function-item-icon"><ItemArtwork itemId={item.id} fallback={item.icon} /></span><b>{item.name}</b><small>{ITEM_CATEGORY_LABELS[itemCategory(item)] ?? itemCategory(item)} · {item.rarity}</small><strong>{Math.round(item.basePrice)} arany</strong></button>)}</div>
-        {activeShop&&<div className="function-item-detail"><div className="function-item-icon big"><ItemArtwork itemId={activeShop.id} fallback={activeShop.icon} /></div><div><span>{ITEM_CATEGORY_LABELS[itemCategory(activeShop)] ?? itemCategory(activeShop)} · {activeShop.rarity}</span><h4>{activeShop.name}</h4><p>{activeShop.description}</p><small>{safeItemSourceLabel(activeShop)}</small></div><button className="gold-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id,`buy:${activeShop.id}`);notify(r.message)}}>Megveszem · {Math.round(activeShop.basePrice)} arany</button></div>}
+        {activeShop&&<div className="function-item-detail"><div className="function-item-icon big"><ItemArtwork itemId={activeShop.id} fallback={activeShop.icon} /></div><div><span>{ITEM_CATEGORY_LABELS[itemCategory(activeShop)] ?? itemCategory(activeShop)} · {activeShop.rarity}</span><h4>{activeShop.name}</h4><p>{activeShop.description}</p><small>{safeItemSourceLabel(activeShop)}</small></div><button className="gold-button" disabled={Boolean(zoraPurchaseBlockReason)} onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id,`buy:${activeShop.id}`);notify(r.message)}}>{zoraPurchaseBlockReason ?? `Megveszem · ${Math.round(activeShop.basePrice)} arany`}</button></div>}
       </>}
       {fn.kind==="alchemy"&&<>
         <div className="function-section-head"><div><span>ALKÍMIAI MŰHELY</span><strong>Válassz főzetet vagy alapanyagot</strong></div><small>Az időleges hatások nem halmozhatók.</small></div>
