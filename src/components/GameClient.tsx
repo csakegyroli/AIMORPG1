@@ -6,7 +6,7 @@ import { ITEMS, NPCS, QUESTS, REGIONS, STAT_DEFINITIONS, OUTSKIRTS_DISTRICTS, RE
 import { getEffectiveStats, getItem, getActiveEquipmentSetProgress, groupScore, marketPrice, sellingPrice, XP_FOR_LEVEL } from "@/lib/rules";
 import { ITEM_CATEGORY_LABELS, ITEM_LEGAL_LABELS, itemCategory, itemLegalStatus, regionalMarketItems, REGIONAL_MARKET_NAMES, isMarketEligible, getEquipmentSet, getEquipmentSetCollectionProgress, craftRecipeForItem, dismantleYieldsForItem } from "@/lib/itemSystem";
 import { getMaxHealth, getReputation, useGameStore } from "@/lib/store";
-import { getInnFoodPreview, getInnRestPreview } from "@/lib/innService";
+import { getInnFoodPreview, getInnRestPreview, isInnUiSubmissionCurrent } from "@/lib/innService";
 import { buildNarrativeContext, getAvailableDialogueTopics, evaluateSideQuestChoice } from "@/lib/narrative";
 import { rewardPreview } from "@/lib/rewardEconomy";
 import { chapterCompletedCount, chapterIsMastered, chapterProgress, regionGateStatus } from "@/lib/campaign";
@@ -792,13 +792,34 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
       setInnStatus("Egy másik fogadói művelet már folyamatban van.");
       return;
     }
-    game.useNpcFunction(npc.id, fn.id, targetId, transactionId, result => {
-      setInnStatus(result.message);
-      notify(result.message);
-      innActionLock.current = false;
-      innTransactionId.current = null;
-      setInnPending(false);
-    });
+    try {
+      const submission = game.useNpcFunction(npc.id, fn.id, targetId, transactionId, result => {
+        // A cancelled submission may settle after a newer one has started.
+        // Only the currently active transaction may update this panel's UI.
+        if (!isInnUiSubmissionCurrent(innTransactionId.current, transactionId)) return;
+        setInnStatus(result.message);
+        notify(result.message);
+        innActionLock.current = false;
+        innTransactionId.current = null;
+        setInnPending(false);
+      });
+      if (!submission.success && isInnUiSubmissionCurrent(innTransactionId.current, transactionId)) {
+        game.cancelInnSubmission(transactionId);
+        innTransactionId.current = null;
+        innActionLock.current = false;
+        setInnPending(false);
+        setInnStatus(submission.message);
+        notify(submission.message);
+      }
+    } catch {
+      game.cancelInnSubmission(transactionId);
+      if (isInnUiSubmissionCurrent(innTransactionId.current, transactionId)) {
+        innTransactionId.current = null;
+        innActionLock.current = false;
+        setInnPending(false);
+        setInnStatus("A fogadói művelet nem indítható el. Próbáld újra.");
+      }
+    }
   };
   const cancelInnAction = (kind: "rest" | "food") => {
     const transactionId = innTransactionId.current;
