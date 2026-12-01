@@ -151,6 +151,7 @@ export function dismantleYieldsForItem(item: ItemDefinition): CraftRequirement[]
 export function isForgeProtectedItem(item: ItemDefinition): boolean {
   return Boolean(
     item.sideQuestOnly ||
+    item.questItem === true ||
     item.category === "relic" ||
     item.category === "quest" ||
     item.category === "key" ||
