@@ -133,6 +133,20 @@ try {
   const itemIds = new Set(content.ITEMS.map((item) => item.id));
   assert.equal(itemIds.size, content.ITEMS.length, "Item IDs must be unique after content expansion.");
 
+  const zoraFunction = content.NPC_FUNCTIONS.find(fn => fn.id === "fn-zora");
+  const zoraVisibleItems = itemSystem.regionalMarketItems("outskirts");
+  assert.ok(zoraFunction && zoraFunction.kind === "spiceTrade", "Zora must retain her authored spice-trade function.");
+  assert.equal(zoraFunction.itemIds?.length, 25, "Zora must expose the 25 source-verified Outskirts catalogue items.");
+  assert.deepEqual([...zoraFunction.itemIds].sort(), zoraVisibleItems.map(item => item.id).sort(), "Zora's explicit purchase catalogue must match the verified visible regional catalogue.");
+  assert.ok(zoraVisibleItems.every(itemSystem.isMarketEligible), "Every Zora offer must pass the shared market-eligibility rule.");
+  const zoraStoreSource = fs.readFileSync(path.join(root, "src/lib/store.ts"), "utf8");
+  assert.match(zoraStoreSource, /fn\.kind === "spiceTrade" && \(!selectedId \|\| !fn\.itemIds\?\.includes\(selectedId as ItemId\) \|\| !item \|\| !isMarketEligible\(item\)\)/, "Zora must reject missing, unlisted, missing-definition, and non-market items.");
+  assert.match(zoraStoreSource, /if\(cost>0&&!setGold\(cost\)\)/, "Zora purchases must use the shared gold balance.");
+  assert.match(zoraStoreSource, /if\(next\.inventory\.length>=80\)/, "Zora purchases must respect the shared 80-slot inventory limit.");
+  const zoraUiSource = fs.readFileSync(path.join(root, "src/components/GameClient.tsx"), "utf8");
+  assert.match(zoraUiSource, /fn\.itemIds\?\.length \? fn\.itemIds\.map\(id=>getItem\(id\)\)/, "Zora's explicit catalogue must drive the existing merchant UI.");
+  assert.match(zoraUiSource, /game\.useNpcFunction\(npc\.id,fn\.id,.*activeShop\.id/, "Merchant UI must submit the selected item ID to the shared NPC transaction handler.");
+
   assert.ok(content.ITEMS.length >= 180, `The v2 item expansion should have at least 180 items, found ${content.ITEMS.length}.`);
   assert.ok(content.ITEMS.some(item => item.id === "firstWitnessLens"), "The Eye relic must be available as authored content.");
   assert.ok(content.ITEMS.filter(item => item.synergyTags?.length).length >= 15, "Expected multiple synergy-capable items.");
@@ -433,6 +447,9 @@ try {
   assert.equal(dialogueCtx.discoveredBackstoryLevel, "motivation");
   const topics = narrative.getAvailableDialogueTopics(dialogueTestContext, firstOutskirts.id);
   assert.ok(topics.some(t=>t.kind === "introduction"));
+  assert.ok(content.NPC_STORIES.zora?.history && content.NPC_STORIES.zora?.motivation && content.NPC_STORIES.zora?.secret, "Zora must retain her authored dialogue/backstory profile.");
+  const zoraDialogueTopics = narrative.getAvailableDialogueTopics(dialogueTestContext, "zora");
+  assert.ok(zoraDialogueTopics.some(t=>t.id === "zora:intro") && zoraDialogueTopics.some(t=>t.id === "zora:function"), "Zora must be reachable through the shared dialogue choice system.");
   if (runtimeState.runtime.sideQuests.records[0]) {
     const sqId = runtimeState.runtime.sideQuests.records[0].id;
     const active = narrative.activateSideQuest(runtimeState, sqId);
