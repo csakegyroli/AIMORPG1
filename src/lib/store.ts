@@ -656,7 +656,7 @@ export function useGameStore(): GameState {
           result={success:false,message:"Válassz egy műveletet a műhelyben."}; break;
         }
         case "rumor": {
-          // Miri's currently approved source material defines the network introduction,
+          // The current Miri source material defines the network introduction,
           // but not purchasable lead topics or corroboration outcomes. Record only this
           // non-economic introduction; do not invent leads, prices, items or quest flags.
           const leadTag = "miri-lead:network-introduction";
@@ -665,7 +665,7 @@ export function useGameStore(): GameState {
           );
           if (alreadyKnown) {
             result = { success: true, message: "Ezt a bemutatkozó nyomot már ismered. Miri hálózatának leírása a Világkrónikában maradt meg; új jutalom nem jár érte." };
-            break;
+            return s;
           }
           const memory = addMemory({
             kind: "npc",
