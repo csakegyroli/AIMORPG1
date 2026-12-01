@@ -31,6 +31,7 @@
 2. `a616bd3ccd00e336a8ceba435d9a1e3622abb4bd` — [Miri interakciós panel](https://github.com/csakegyroli/AIMORPG1/commit/a616bd3ccd00e336a8ceba435d9a1e3622abb4bd)
 3. `4eb5f4aab8e2798fd56e79a031f17b9ef4ca9b29` — [Miri célzott smoke teszt](https://github.com/csakegyroli/AIMORPG1/commit/4eb5f4aab8e2798fd56e79a031f17b9ef4ca9b29)
 4. `92383b5c01f0cb110ea466ad67ab4f1c7c3a5e25` — [Miri tesztparancs](https://github.com/csakegyroli/AIMORPG1/commit/92383b5c01f0cb110ea466ad67ab4f1c7c3a5e25)
+5. `ccc78d4e31385afaa9d734349e491af0e0a032df` — [Ismételt Miri-kérés állapotsemleges kezelése](https://github.com/csakegyroli/AIMORPG1/commit/ccc78d4e31385afaa9d734349e491af0e0a032df)
 
 ### Működő eredmény
 
