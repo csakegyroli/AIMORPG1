@@ -167,7 +167,8 @@ try {
     assert.equal(failed.success, false);
     assert.equal(failed.message, "insufficient-gold");
     assertState(failed.state, before, "J failed preflight");
-    assert.equal(controller.getStatus(), "committed");
+    assert.equal(controller.getStatus(), "committed", "failed preflight must leave pending state terminal");
+    assert.equal(controller.begin("alma:store-j:tx000002"), true, "a new submission may begin after a terminal failure");
   }
   // K — unknown, non-consumable and full-inventory purchases are rejected unchanged.
   {
@@ -243,6 +244,11 @@ try {
     assertState(rationsPurchase.nextState, { gold: 88, health: 50, inventoryCount: 80 }, "M rations purchase does not heal");
 
     const storeSource = fs.readFileSync(path.join(root, "src/lib/store.ts"), "utf8");
+    const innStoreSource = storeSource.slice(storeSource.indexOf("if (isInn) {"), storeSource.indexOf("    let result={success:false,message:\\"Ezt a funkciót"));
+    assert.match(innStoreSource, /allowedItemIds: activeFunction\.itemIds \?\? \[\]/);
+    assert.match(innStoreSource, /restPrice: activeFunction\.cost \?\? 60/);
+    assert.match(innStoreSource, /inventoryLimit: 80/);
+    assert.match(innStoreSource, /makeInventoryItem\(transaction\.addedItemId\)/);
     const consumeSource = storeSource.slice(storeSource.indexOf("const consumeItem"), storeSource.indexOf("const rest ="));
     assert.match(consumeSource, /item\.effects\?\.healPercent\?\?0/);
     assert.match(consumeSource, /heal<=0/);
