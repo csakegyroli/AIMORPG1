@@ -19,7 +19,7 @@ try {
   const helperPath = path.join(temp, "innService.cjs");
   fs.writeFileSync(helperPath, compiled.outputText);
 
-  const { executeAlmaInnTransaction, createInnTransactionGuard } = require(helperPath);
+  const { executeAlmaInnTransaction, executeAlmaInnSubmission, createInnTransactionGuard, createInnSubmissionController } = require(helperPath);
   const heartyStew = { id: "heartyStew", type: "consumable", basePrice: 24, effects: { healPercent: 20 } };
   const gateRations = { id: "gateRations", type: "consumable", basePrice: 12, effects: undefined };
   const makeArgs = (targetId, transactionId) => ({
@@ -123,6 +123,87 @@ try {
   assert.ok(executor.indexOf("const plan =") < executor.indexOf("const idResult = reserve("));
   assert.ok(executor.indexOf("if (!plan.success)") < executor.indexOf("const idResult = reserve("));
 
+
+  // G — Store-facing lifecycle: begin -> one successful commit -> terminal duplicate rejection.
+  {
+    const controller = createInnSubmissionController(), guard = createInnTransactionGuard(256);
+    const id = "alma:store-g:tx000001";
+    assert.equal(controller.begin(id), true);
+    assert.equal(controller.begin("alma:store-g:tx000002"), false, "only one pending submission is accepted");
+    const committed = executeAlmaInnSubmission(controller, state, makeArgs("rest", id), guard);
+    assert.equal(committed.success, true);
+    assert.equal(controller.getStatus(), "committed");
+    assertState(committed.state, { gold: 40, health: 113, inventoryCount: 79 }, "G Store submission");
+    assert.equal(controller.begin(id), true);
+    const duplicate = executeAlmaInnSubmission(controller, committed.state, makeArgs("rest", id), guard);
+    assert.equal(duplicate.success, false);
+    assert.equal(duplicate.message, "duplicate");
+    assertState(duplicate.state, committed.state, "G duplicate event");
+  }
+  // H — pending cancellation wins before the Store-facing executor can commit.
+  {
+    const controller = createInnSubmissionController(), guard = createInnTransactionGuard(256);
+    const id = "alma:store-h:tx000001";
+    assert.equal(controller.begin(id), true);
+    assert.equal(controller.cancel(id), true);
+    const cancelled = executeAlmaInnSubmission(controller, state, makeArgs("rest", id), guard);
+    assert.equal(cancelled.success, false);
+    assert.equal(cancelled.message, "cancelled");
+    assertState(cancelled.state, state, "H cancelled submission");
+    assert.equal(controller.getStatus(), "cancelled");
+  }
+  // I — invalid transaction IDs cannot enter pending state.
+  {
+    const controller = createInnSubmissionController();
+    assert.equal(controller.begin("bad id"), false);
+    assert.equal(controller.getStatus(), "idle");
+  }
+  // J — failed Store preflight leaves game state and the receipt guard unchanged.
+  {
+    const controller = createInnSubmissionController(), guard = createInnTransactionGuard(256);
+    const id = "alma:store-j:tx000001", before = { ...state, gold: 20 };
+    assert.equal(controller.begin(id), true);
+    const failed = executeAlmaInnSubmission(controller, before, makeArgs("rest", id), guard);
+    assert.equal(failed.success, false);
+    assert.equal(failed.message, "insufficient-gold");
+    assertState(failed.state, before, "J failed preflight");
+    assert.equal(controller.getStatus(), "committed");
+  }
+  // K — unknown, non-consumable and full-inventory purchases are rejected unchanged.
+  {
+    const cases = [
+      { target: "buy:notARealItem", items: [heartyStew, gateRations], allowed: ["heartyStew", "gateRations"] },
+      { target: "buy:militiaBlade", items: [{ id: "militiaBlade", type: "weapon", basePrice: 10 }], allowed: ["militiaBlade"] },
+      { target: "buy:heartyStew", items: [heartyStew], allowed: ["heartyStew"], inventoryCount: 80 },
+    ];
+    for (let index = 0; index < cases.length; index++) {
+      const c = cases[index], controller = createInnSubmissionController(), guard = createInnTransactionGuard(256);
+      const id = `alma:store-k:tx00000${index + 1}`, before = { ...state, inventoryCount: c.inventoryCount ?? state.inventoryCount };
+      assert.equal(controller.begin(id), true);
+      const failed = executeAlmaInnSubmission(controller, before, { ...makeArgs(c.target, id), items: c.items, allowedItemIds: c.allowed }, guard);
+      assert.equal(failed.success, false);
+      assertState(failed.state, before, `K rejected purchase ${index + 1}`);
+    }
+  }
+  // L — Strict Mode safety: Store must pass a direct value to setData, not a replayable updater.
+  {
+    const storeSource = fs.readFileSync(path.join(root, "src/lib/store.ts"), "utf8");
+    const innStorePath = storeSource.slice(storeSource.indexOf("if (isInn) {"), storeSource.indexOf("    let result={success:false,message:\"Ezt a funkciót"));
+    assert.match(innStorePath, /setData\(\{ \.\.\.next, regionAccess: deriveRegionAccess\(next\) \}\)/);
+    assert.doesNotMatch(innStorePath, /setData\s*\(\s*\w+\s*=>/);
+    assert.doesNotMatch(innStorePath, /update\s*\(/);
+    assert.match(innStorePath, /let resultDelivered = false/);
+    let gameState = { gold: 100, health: 100, inventoryCount: 79 }, applications = 0;
+    const setData = next => { assert.equal(typeof next, "object"); gameState = next; applications++; };
+    const controller = createInnSubmissionController();
+    assert.equal(controller.begin("alma:store-l:tx000001"), true);
+    const accepted = executeAlmaInnSubmission(controller, state, makeArgs("rest", "alma:store-l:tx000001"), createInnTransactionGuard(256));
+    assert.equal(accepted.success, true);
+    assert.equal(applications, 0);
+    setData(accepted.state);
+    assert.equal(applications, 1);
+    assert.deepEqual(gameState, { gold: 40, health: 113, inventoryCount: 79 });
+  }
   console.log("A — insufficient gold / unchanged balances / same-ID retry: PASS");
   console.log("B — maximum HP / unchanged balances / same-ID retry: PASS");
   console.log("C — fn.itemIds rejection / unchanged balances / same-ID allow-list retry: PASS");
@@ -131,6 +212,12 @@ try {
   console.log("F — invalid target / unchanged balances / same-ID retry: PASS");
   console.log("Executor source order: plan and failed-preflight check precede mutating ID reservation: PASS");
   console.log("Alma transaction reservation-order tests: PASS (7/7)");
+  console.log("G — Store-facing begin/commit and duplicate-event guard: PASS");
+  console.log("H — pending cancellation: PASS");
+  console.log("I — invalid transaction ID rejected at begin: PASS");
+  console.log("J — failed Store preflight leaves state unchanged: PASS");
+  console.log("K — unknown/non-consumable/full inventory rejection: PASS (3/3)");
+  console.log("L — Strict Mode direct-state boundary: PASS");
 } finally {
   fs.rmSync(temp, { recursive: true, force: true });
 }

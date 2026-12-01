@@ -785,6 +785,13 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
     const transactionId = `alma:${npc.id}:${fn.id}:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 12)}`;
     innTransactionId.current = transactionId;
     setInnStatus("A művelet feldolgozása…");
+    if (!game.beginInnSubmission(transactionId)) {
+      innActionLock.current = false;
+      innTransactionId.current = null;
+      setInnPending(false);
+      setInnStatus("Egy másik fogadói művelet már folyamatban van.");
+      return;
+    }
     game.useNpcFunction(npc.id, fn.id, targetId, transactionId, result => {
       setInnStatus(result.message);
       notify(result.message);

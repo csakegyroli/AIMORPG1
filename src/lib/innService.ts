@@ -121,7 +121,7 @@ export function createInnSubmissionController() {
   let activeId: string | null = null;
   return {
     begin(id: string): boolean {
-      if (status === "pending") return false;
+      if (status === "pending" || !isValidInnTransactionId(id)) return false;
       status = "pending";
       activeId = id;
       return true;
@@ -229,4 +229,22 @@ export function executeAlmaInnTransaction(
     state: plan.nextState,
     addedItemId: itemId,
   };
+}
+
+
+/** Store-facing submission boundary: match pending ID, execute once, close lifecycle once. */
+export function executeAlmaInnSubmission(
+  controller: ReturnType<typeof createInnSubmissionController>,
+  state: InnTransactionState,
+  args: Parameters<typeof executeAlmaInnTransaction>[1],
+  reserve: Parameters<typeof executeAlmaInnTransaction>[2],
+): AlmaInnCommitResult {
+  if (typeof args.transactionId !== "string" || !controller.canCommit(args.transactionId)) {
+    return { success: false, message: "cancelled", state, addedItemId: null };
+  }
+  const result = executeAlmaInnTransaction(state, args, reserve);
+  if (!controller.commit(args.transactionId)) {
+    return { success: false, message: "cancelled", state, addedItemId: null };
+  }
+  return result;
 }
