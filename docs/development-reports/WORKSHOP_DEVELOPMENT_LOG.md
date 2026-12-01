@@ -7,6 +7,7 @@
 - **Kiinduló ref:** `main` — `2190291a6a58fe907f5aa737e4c466a6f334a08c`
 - **Canon/runtime alap:** AIMORPG v2.0.0-alpha.26; a Phase 2 owner-approved ADR-k a main ágon szerepelnek.
 - **PR #1:** Draft / unmerged; referencia marad, nem merge-öltem.
+- **PR #12:** [Draft implementation review](https://github.com/csakegyroli/AIMORPG1/pull/12) — Open / Draft / Unmerged.
 - **Spec branch:** `workshop/phase-1-npc-specification` — érintetlen.
 
 ### Elvégzett fejlesztés
