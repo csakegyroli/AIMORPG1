@@ -655,6 +655,34 @@ export function useGameStore(): GameState {
           }
           result={success:false,message:"Válassz egy műveletet a műhelyben."}; break;
         }
+        case "rumor": {
+          // Miri's currently approved source material defines the network introduction,
+          // but not purchasable lead topics or corroboration outcomes. Record only this
+          // non-economic introduction; do not invent leads, prices, items or quest flags.
+          const leadTag = "miri-lead:network-introduction";
+          const alreadyKnown = next.worldMemories.some(memory =>
+            memory.npcId === npcId && memory.tags.includes(leadTag)
+          );
+          if (alreadyKnown) {
+            result = { success: true, message: "Ezt a bemutatkozó nyomot már ismered. Miri hálózatának leírása a Világkrónikában maradt meg; új jutalom nem jár érte." };
+            break;
+          }
+          const memory = addMemory({
+            kind: "npc",
+            title: "Miri információs hálózata",
+            text: fn.description,
+            npcId,
+            region: npc.region,
+            district: npc.district,
+            tags: ["miri-lead", leadTag],
+            importance: 1,
+            at: stamp(),
+          });
+          next = { ...next, worldMemories: [memory, ...next.worldMemories].slice(0, 160) };
+          used();
+          result = { success: true, message: "Miri bemutatta, hogyan kapcsolja össze az utcai pletykákat azokkal, akik tudhatnak valamit. A bejegyzést a Világkrónika megőrzi." };
+          break;
+        }
         case "gamble": case "odds": { const cost=fn.cost??50; if(!setGold(cost)){result={success:false,message:`A tét ${cost} arany.`};return s;} const win=Math.random()<0.45; next={...next,gold:next.gold+(win?cost*2:-cost),reputationParts:{...next.reputationParts,economic:next.reputationParts.economic+(win?2:0),activity:next.reputationParts.activity+1}}; used(); result={success:true,message:win?`Nyertél. A fogadás után ${cost*2} aranyat kapsz.`:`Elvesztetted a ${cost} aranynyi tétet.`}; break; }
         case "training": case "arenaTraining": case "apprentice": {
           const cost=fn.cost??50; const stat=fn.stat??(fn.kind==="apprentice"?"smithing":"strength"); if(!setGold(cost)){result={success:false,message:`A képzés ára ${cost} arany.`};return s;} const newBase={...next.baseStats,[stat]:Math.min(50,next.baseStats[stat]+1)}; next={...next,gold:next.gold-cost,baseStats:newBase,identity:{...next.identity,affinities:{...next.identity.affinities,trade:fn.kind==="apprentice"?Math.min(100,next.identity.affinities.trade+2):next.identity.affinities.trade,combat:fn.kind==="arenaTraining"?Math.min(100,next.identity.affinities.combat+2):next.identity.affinities.combat}}}; used(); result={success:true,message:`Képzést kaptál: +1 ${stat}.`}; break; }
