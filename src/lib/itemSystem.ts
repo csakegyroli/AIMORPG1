@@ -145,3 +145,16 @@ export function dismantleYieldsForItem(item: ItemDefinition): CraftRequirement[]
   const recipe = craftRecipeForItem(item, region);
   return recipe.map(req => ({ id: req.id, count: Math.max(1, Math.floor(req.count * 0.5)) }));
 }
+
+
+/** Items tied to story, evidence or unique progression must never be dismantled. */
+export function isForgeProtectedItem(item: ItemDefinition): boolean {
+  return Boolean(
+    item.sideQuestOnly ||
+    item.category === "relic" ||
+    item.category === "quest" ||
+    item.category === "key" ||
+    item.marketEligible === false ||
+    item.legalStatus === "evidence"
+  );
+}
