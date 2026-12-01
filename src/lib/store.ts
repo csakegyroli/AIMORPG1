@@ -664,6 +664,10 @@ export function useGameStore(): GameState {
           const selectedId = targetId?.startsWith("buy:") ? targetId.slice(4) : undefined;
           const gainItem = selectedId && fn.itemIds?.includes(selectedId as ItemId) ? selectedId : fn.itemIds?.[0];
           const item = gainItem ? itemById(gainItem) : undefined;
+          if (fn.kind === "spiceTrade" && (!selectedId || !fn.itemIds?.includes(selectedId as ItemId) || !item || !isMarketEligible(item))) {
+            result = { success: false, message: "A kiválasztott áru nem érhető el Zora pultjánál." };
+            return s;
+          }
           const cost = item?.basePrice ?? fn.cost ?? 0;
           if(cost>0&&!setGold(cost)){result={success:false,message:`Ehhez ${cost} arany szükséges.`};return s;}
           if(gainItem){ if(next.inventory.length>=80){result={success:false,message:"A táskád megtelt (80/80)."};return s;} next={...next,gold:next.gold-cost,inventory:[...next.inventory,makeInventoryItem(gainItem)]}; } else { next={...next,gold:next.gold-cost}; }
