@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const ts = require("typescript");
+const vm = require("node:vm");
 
 const helperPath = path.join(__dirname, "..", "src", "lib", "rovanInvestigation.ts");
 const helperSource = fs.readFileSync(helperPath, "utf8");
@@ -9,7 +10,7 @@ const compiled = ts.transpileModule(helperSource, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText;
 const loaded = { exports: {} };
-new Function("exports", "require", "module", compiled)(loaded.exports, require, loaded);
+vm.runInNewContext(compiled, { exports: loaded.exports, require, module: loaded });
 const { resolveRovanInvestigationAction, ROVAN_CASE_FLAG_KEYS } = loaded.exports;
 
 const empty = {};
