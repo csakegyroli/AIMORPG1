@@ -19,7 +19,7 @@ try {
   const helperPath = path.join(temp, "innService.cjs");
   fs.writeFileSync(helperPath, compiled.outputText);
 
-  const { executeAlmaInnTransaction, executeAlmaInnSubmission, createInnTransactionGuard, createInnSubmissionController } = require(helperPath);
+  const { executeAlmaInnTransaction, executeAlmaInnSubmission, createInnTransactionGuard, createInnSubmissionController, getInnRestPreview, getInnFoodPreview, planInnFoodPurchase } = require(helperPath);
   const heartyStew = { id: "heartyStew", type: "consumable", basePrice: 24, effects: { healPercent: 20 } };
   const gateRations = { id: "gateRations", type: "consumable", basePrice: 12, effects: undefined };
   const makeArgs = (targetId, transactionId) => ({
@@ -204,6 +204,52 @@ try {
     assert.equal(applications, 1);
     assert.deepEqual(gameState, { gold: 40, health: 113, inventoryCount: 79 });
   }
+  // M — authored Alma/item contracts: one-hour 60g rest, 10% HP, stew 20%, rations non-healing.
+  {
+    const contentSource = fs.readFileSync(path.join(root, "src/lib/content.ts"), "utf8");
+    const almaLine = contentSource.split("\n").find(line => line.includes('id:"fn-alma"'));
+    const stewLine = contentSource.split("\n").find(line => line.includes('id: "heartyStew"'));
+    const rationsLine = contentSource.split("\n").find(line => line.includes('id: "gateRations"'));
+    assert.ok(almaLine, "Alma's authored function must exist");
+    assert.match(almaLine, /egy óra alvás.*10%.*60 arany/);
+    assert.match(almaLine, /cost:60/);
+    assert.match(almaLine, /itemIds:\["heartyStew","gateRations"\]/);
+    assert.match(stewLine ?? "", /effects: \{ healPercent: 20 \}/);
+    assert.doesNotMatch(rationsLine ?? "", /effects:/);
+
+    const restPreview = getInnRestPreview(100, 125, 100);
+    assert.equal(restPreview.price, 60);
+    assert.equal(restPreview.restoredHealth, 13, "rest restores ceil(10% of max HP)");
+    assert.equal(getInnRestPreview(125, 125, 100).canRest, false, "full HP blocks paid rest");
+
+    const stewPreview = getInnFoodPreview(heartyStew, 125, 50, 100, 79);
+    assert.equal(stewPreview.healingAmount, 25, "heartyStew retains its 20% max-HP effect");
+    assert.equal(stewPreview.restoredHealth, 25);
+    const rationsPreview = getInnFoodPreview(gateRations, 125, 50, 100, 79);
+    assert.equal(rationsPreview.healingAmount, 0, "gateRations must not gain a healing effect");
+
+    const stewPurchase = planInnFoodPurchase(
+      { gold: 100, health: 50, inventoryCount: 79 },
+      heartyStew, ["heartyStew", "gateRations"], 125, 80,
+    );
+    assert.equal(stewPurchase.success, true);
+    assertState(stewPurchase.nextState, { gold: 76, health: 50, inventoryCount: 80 }, "M stew purchase does not consume/heal");
+
+    const rationsPurchase = planInnFoodPurchase(
+      { gold: 100, health: 50, inventoryCount: 79 },
+      gateRations, ["heartyStew", "gateRations"], 125, 80,
+    );
+    assert.equal(rationsPurchase.success, true);
+    assertState(rationsPurchase.nextState, { gold: 88, health: 50, inventoryCount: 80 }, "M rations purchase does not heal");
+
+    const storeSource = fs.readFileSync(path.join(root, "src/lib/store.ts"), "utf8");
+    const consumeSource = storeSource.slice(storeSource.indexOf("const consumeItem"), storeSource.indexOf("const rest ="));
+    assert.match(consumeSource, /item\.effects\?\.healPercent\?\?0/);
+    assert.match(consumeSource, /heal<=0/);
+    const uiSource = fs.readFileSync(path.join(root, "src/components/GameClient.tsx"), "utf8");
+    assert.match(uiSource, /Időtartam: 1 óra/);
+  }
+
   console.log("A — insufficient gold / unchanged balances / same-ID retry: PASS");
   console.log("B — maximum HP / unchanged balances / same-ID retry: PASS");
   console.log("C — fn.itemIds rejection / unchanged balances / same-ID allow-list retry: PASS");
@@ -218,6 +264,7 @@ try {
   console.log("J — failed Store preflight leaves state unchanged: PASS");
   console.log("K — unknown/non-consumable/full inventory rejection: PASS (3/3)");
   console.log("L — Strict Mode direct-state boundary: PASS");
+  console.log("M — one-hour/60g rest, 10% HP, heartyStew 20%, gateRations non-healing: PASS");
 } finally {
   fs.rmSync(temp, { recursive: true, force: true });
 }
