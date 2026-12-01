@@ -146,6 +146,8 @@ try {
   const zoraUiSource = fs.readFileSync(path.join(root, "src/components/GameClient.tsx"), "utf8");
   assert.match(zoraUiSource, /fn\.itemIds\?\.length \? fn\.itemIds\.map\(id=>getItem\(id\)\)/, "Zora's explicit catalogue must drive the existing merchant UI.");
   assert.match(zoraUiSource, /game\.useNpcFunction\(npc\.id,fn\.id,.*activeShop\.id/, "Merchant UI must submit the selected item ID to the shared NPC transaction handler.");
+  assert.ok(zoraUiSource.includes('const zoraPurchaseBlockReason = npc.id !== "zora" || !activeShop ? null : game.inventory.length >= 80 ? "A táskád megtelt (80/80)." : game.gold < activeShop.basePrice ? "Nincs elég arany." : null;'), "Zora's UI must pre-check the shared gold and inventory limits.");
+  assert.ok(zoraUiSource.includes("disabled={Boolean(zoraPurchaseBlockReason)}"), "Zora's purchase button must be disabled when the player cannot complete the purchase.");
 
   assert.ok(content.ITEMS.length >= 180, `The v2 item expansion should have at least 180 items, found ${content.ITEMS.length}.`);
   assert.ok(content.ITEMS.some(item => item.id === "firstWitnessLens"), "The Eye relic must be available as authored content.");
