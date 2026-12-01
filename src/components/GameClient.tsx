@@ -765,6 +765,18 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
   const [forgeTarget, setForgeTarget] = useState<string>("");
   const [shopItem, setShopItem] = useState<string|null>(null);
   const [restHours, setRestHours] = useState(1);
+  const alchemyActionLock = useRef(false);
+  const runAlchemyAction = (targetId: string) => {
+    if (alchemyActionLock.current) return;
+    alchemyActionLock.current = true;
+    try {
+      const transactionId = `eldra:${Date.now()}:${Math.random().toString(36).slice(2, 10)}`;
+      const result = game.useNpcFunction(npc.id, fn.id, targetId, transactionId);
+      notify(result.message);
+    } finally {
+      alchemyActionLock.current = false;
+    }
+  };
   const availableTargets = game.inventory.filter(inv=>Boolean(getItem(inv.itemId).slot));
   const regionItems = regionalMarketItems(npc.region).filter(item => isMarketEligible(item));
   const shopItems = fn.itemIds?.length ? fn.itemIds.map(id=>getItem(id)).filter(Boolean) : regionItems;
@@ -798,9 +810,10 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
       {fn.kind==="alchemy"&&<>
         <div className="function-section-head"><div><span>ALKÍMIAI MŰHELY</span><strong>Válassz főzetet vagy alapanyagot</strong></div><small>Az időleges hatások nem halmozhatók.</small></div>
         <div className="function-item-grid">{shopItems.map(item=><button type="button" key={item.id} className={`function-item-card ${shopItem===item.id?"selected":""}`} onClick={()=>setShopItem(item.id)}><span className="function-item-icon"><ItemArtwork itemId={item.id} fallback={item.icon} /></span><b>{item.name}</b><small>{ITEM_CATEGORY_LABELS[itemCategory(item)]??itemCategory(item)} · {item.rarity}</small><strong>{item.basePrice} arany</strong></button>)}</div>
-        {activeShop&&<div className="function-item-detail"><div className="function-item-icon big"><ItemArtwork itemId={activeShop.id} fallback={activeShop.icon} /></div><div><span>ALKÍMIA · {activeShop.rarity}</span><h4>{activeShop.name}</h4><p>{activeShop.description}</p><small>{activeShop.effects?.tempStrength?`+${activeShop.effects.tempStrength} Erő · ${activeShop.effects.tempHours??1} óra · nem halmozható`:activeShop.effects?.tempItemStat?"+1 ideiglenes felszerelésbónusz · tárgyanként egyszerre egy aktív":safeItemSourceLabel(activeShop)}</small></div><button className="gold-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id,`buy:${activeShop.id}`);notify(r.message)}}>Megveszem · {activeShop.basePrice} arany</button></div>}
+        {activeShop&&<div className="function-item-detail"><div className="function-item-icon big"><ItemArtwork itemId={activeShop.id} fallback={activeShop.icon} /></div><div><span>ALKÍMIA · {activeShop.rarity}</span><h4>{activeShop.name}</h4><p>{activeShop.description}</p><small>{activeShop.effects?.tempStrength?`+${activeShop.effects.tempStrength} Erő · ${activeShop.effects.tempHours??1} óra · nem halmozható`:activeShop.effects?.tempItemStat?"+1 ideiglenes felszerelésbónusz · tárgyanként egyszerre egy aktív":safeItemSourceLabel(activeShop)}</small></div><button className="gold-button" onClick={()=>runAlchemyAction(`buy:${activeShop.id}`)}>Megveszem · {activeShop.basePrice} arany</button></div>}
         {activeShop?.id==="runeInfusion"&&<div className="function-section-head"><div><span>FELSZERELT TÁRGY</span><strong>Melyik tárgyat erősítsem?</strong></div><small>Csak felszerelt tárgyra alkalmazható; egy tárgyon nem halmozható.</small></div>}
-        {activeShop?.id==="runeInfusion"&&<div className="function-item-grid">{Object.values(game.equipment).filter(Boolean).map(inv=>{const item=getItem(inv!.itemId); const active=game.temporaryItemBuffs.some(b=>b.instanceId===inv!.instanceId&&b.expiresAt>Date.now()); return <button type="button" key={inv!.instanceId} className={`function-item-card compact ${active?"selected":""}`} disabled={active} onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id,`infuse:${inv!.instanceId}`);notify(r.message)}}><span className="function-item-icon"><ItemArtwork itemId={item.id} fallback={item.icon} /></span><b>{item.name}</b><small>{active?"Már erősítve":"+1 Erő · 1 óra"}</small><em>{itemStatsText(item)}</em></button>})}</div>}
+        {activeShop?.id==="runeInfusion"&&<div className="inn-rest-note"><span>!</span><div><b>Az időtartam még eltér a tárgyleírástól.</b><small>A jelenlegi futás 30 percig alkalmazza a +1 Erő bónuszt; a tárgyleírásban szereplő 1 óra központi döntésre vár.</small></div></div>}
+        {activeShop?.id==="runeInfusion"&&<div className="function-item-grid">{Object.values(game.equipment).filter(Boolean).map(inv=>{const item=getItem(inv!.itemId); const active=game.temporaryItemBuffs.some(b=>b.instanceId===inv!.instanceId&&b.expiresAt>Date.now()); return <button type="button" key={inv!.instanceId} className={`function-item-card compact ${active?"selected":""}`} disabled={active} onClick={()=>runAlchemyAction(`infuse:${inv!.instanceId}`)}><span className="function-item-icon"><ItemArtwork itemId={item.id} fallback={item.icon} /></span><b>{item.name}</b><small>{active?"Már erősítve":"+1 Erő · 30 perc (jelenlegi futás)"}</small><em>{itemStatsText(item)}</em></button>})}</div>}
       </>}
       {fn.kind==="inn"&&<>
         <div className="function-section-head"><div><span>SZÁLLÁS</span><strong>Mennyi időt pihensz?</strong></div><small>1 óra = +10% maximális HP.</small></div>
