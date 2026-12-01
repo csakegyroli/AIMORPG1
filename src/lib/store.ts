@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { INITIAL_STATS, ITEMS, NPCS, NPC_FUNCTIONS, QUESTS } from "./content";
 import { getEffectiveStats, getItem, makeInventoryItem, marketPrice, reputationScore, sellingPrice, XP_FOR_LEVEL } from "./rules";
 import { rollReward, explainRewardRoll, nextRewardPity, type RewardPityState, type RewardRoll } from "./rewardEconomy";
@@ -70,7 +70,7 @@ function freshState() {
 
 export type GameData = ReturnType<typeof freshState>;
 export type GameState = GameData & {
-  consumeItem: (instanceId: string) => { success: boolean; message: string }; rest: () => { success: boolean; message: string }; takeDamage: (amount: number, reason?: string) => { success: boolean; message: string }; useNpcFunction: (npcId: NpcId, functionId: string, targetId?: string) => { success: boolean; message: string };
+  consumeItem: (instanceId: string) => { success: boolean; message: string }; rest: () => { success: boolean; message: string }; takeDamage: (amount: number, reason?: string) => { success: boolean; message: string }; useNpcFunction: (npcId: NpcId, functionId: string, targetId?: string, transactionId?: string) => { success: boolean; message: string };
   setName: (name: string) => void; setAvatar: (avatarId: AvatarId) => void; improveStat: (stat: keyof Stats) => void; travel: (region: RegionId) => void;
   startQuest: (questId: QuestId) => void; setMainQuestFollowing: (following: boolean) => void; followQuestChapter: (chapter: number | null) => void; trackQuest: (questId: QuestId | null) => void; trackSideQuest: (sideQuestId: string | null) => void; resolveQuest: (questId: QuestId, choice: QuestChoice) => { success: boolean; message: string };
   equip: (instanceId: string, slot: EquipmentSlot) => void; unequip: (slot: EquipmentSlot) => void;
@@ -303,6 +303,7 @@ function getEffectiveStatsWithBuffs(state: GameData) {
 }
 
 export function useGameStore(): GameState {
+  const processedEldraTransactions = useRef(new Set<string>());
   const [data, setData] = useState<GameData>(freshState);
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => { setData(loadInitial()); setHydrated(true); }, []);
@@ -565,7 +566,10 @@ export function useGameStore(): GameState {
   }, [data]);
   const buyListing = useCallback((itemId: ItemId, goldPrice: number, diamondPrice = 0) => { let result={success:false,message:"Nincs elég fizetőeszközöd."}; setData(s=>{ if(!Number.isInteger(goldPrice) || goldPrice<1 || goldPrice>1000000 || !Number.isInteger(diamondPrice) || diamondPrice<0 || diamondPrice>100){result={success:false,message:"Érvénytelen piactéri ajánlat."};return s;} if(s.inventory.length>=80){result={success:false,message:"A táskád megtelt (80/80)."};return s;} if(s.gold<goldPrice || s.diamonds<diamondPrice){ result={success:false,message: diamondPrice ? `Ehhez ${goldPrice} arany és ${diamondPrice} 💎 szükséges.` : "Nincs elég aranyad."}; return s; } const item=getItem(itemId); if(!isMarketEligible(item)){result={success:false,message:"Ez a tárgy nem kerülhet játékospiaci forgalomba."}; return s;} result={success:true,message:`Megvetted ${item.name} tárgyat a játékospiacon.`}; return {...s,gold:s.gold-goldPrice,diamonds:s.diamonds-diamondPrice,inventory:[...s.inventory,makeInventoryItem(itemId)],reputationParts:{...s.reputationParts,economic:s.reputationParts.economic+1},journal:[entry("market","Játékospiaci vásárlás",`${item.name} — ${goldPrice} arany${diamondPrice?` + ${diamondPrice} gyémánt`:""}.`),...s.journal].slice(0,60),gmMessages:[gm("A Szem észrevette a cserét",`Egy játékospiaci tranzakció új tárgyat hozott a készletedbe: ${item.name}.`,"world"),...s.gmMessages].slice(0,20)}; }); return result; }, []);
   const sell = useCallback((instanceId: string) => { let result={success:false,message:"Ez a tárgy már nincs a táskádban."}; setData(s=>{const owned=s.inventory.find(x=>x.instanceId===instanceId);if(!owned)return s;const item=getItem(owned.itemId); if(!isSellable(item)){result={success:false,message:`${item.name} nem értékesíthető. A tárgy történeti, bizonyítéki vagy kötött státuszú.`}; return s;} const effective=getEffectiveStatsWithBuffs(s),price=sellingPrice(item.basePrice,effective.appraisal,s.equipment);result={success:true,message:`${item.name} elkelt.`};return {...s,gold:s.gold+price,inventory:s.inventory.filter(x=>x.instanceId!==instanceId),marketDemand:{...s.marketDemand,[item.id]:Math.max(-30,s.marketDemand[item.id]-3)},reputationParts:{...s.reputationParts,economic:s.reputationParts.economic+1},journal:[entry("market","Eladás",`${item.name} — ${price} arany.`),...s.journal].slice(0,60)};});return result;}, []);
-  const useNpcFunction = useCallback((npcId: NpcId, functionId: string, targetId?: string) => {
+  const useNpcFunction = useCallback((npcId: NpcId, functionId: string, targetId?: string, transactionId?: string) => {
+    const isEldraTransaction = npcId === "eldra" && functionId === "fn-eldra" && typeof transactionId === "string" && transactionId.length > 0;
+    if (isEldraTransaction && processedEldraTransactions.current.has(transactionId!)) return { success: false, message: "Ezt az alkímiai műveletet már feldolgoztuk." };
+    if (isEldraTransaction) processedEldraTransactions.current.add(transactionId!);
     let result={success:false,message:"Ezt a funkciót most nem tudod használni."};
     setData(s=>{
       const npc=NPCS.find(n=>n.id===npcId); const fn=NPC_FUNCTIONS.find(x=>x.id===functionId && x.npcId===npcId);
@@ -632,7 +636,7 @@ export function useGameStore(): GameState {
             const infusionIndex=next.inventory.findIndex(inv=>inv.itemId==="runeInfusion");
             if(infusionIndex<0){result={success:false,message:"Nincs nálad Rúnás erősítő oldat. Előbb vásárolj egyet Eldrától."};return s;}
             const buff:TemporaryItemBuff={instanceId,stat:"strength",amount:1,expiresAt:Date.now()+30*60*1000,source:"Rúnás erősítő oldat"};
-            next={...next,temporaryItemBuffs:next.temporaryItemBuffs.filter(b=>b.instanceId!==instanceId).concat(buff),inventory:next.inventory.filter((_,i)=>i!==infusionIndex)}; used(); result={success:true,message:"A felszerelt tárgy egy órára +1 Erő bónuszt kapott. Az erősítő oldat elfogyott, a hatás nem halmozható."}; break;
+            next={...next,temporaryItemBuffs:next.temporaryItemBuffs.filter(b=>b.instanceId!==instanceId).concat(buff),inventory:next.inventory.filter((_,i)=>i!==infusionIndex)}; used(); result={success:true,message:"A felszerelt tárgy 30 percre +1 Erő bónuszt kapott. Az erősítő oldat elfogyott, a hatás nem halmozható."}; break;
           }
           const itemId=targetId?.startsWith("buy:")?targetId.slice(4):undefined; const item=itemId?itemById(itemId):undefined;
           if(!item || !fn.itemIds?.includes(item.id)){result={success:false,message:"Válassz egy alkímiai tárgyat."};return s;}
@@ -673,6 +677,7 @@ export function useGameStore(): GameState {
       }
       return next;
     });
+    if (isEldraTransaction && !result.success) processedEldraTransactions.current.delete(transactionId!);
     return result;
   }, []);
   const interactNpc = useCallback((npcId: NpcId) => update(s=>{const npc=NPCS.find(n=>n.id===npcId);if(!npc||!s.regionAccess[npc.region]||s.currentRegion!==npc.region||!npcRuntimePresent(npc,getWorldTime().hour,s.npcStates[npc.id]))return s;const facets={...s.relationshipFacets,[npcId]:applyFacetDelta(s.relationshipFacets[npcId],{trust:2,respect:1,affection:1})};const next=relationshipAggregate(facets[npcId]);const memory=addMemory({kind:"npc",title:"Találkozás",text:`Találkoztál ${npc.name} karakterével a ${npc.location ?? npc.district ?? "város"} helyszínen.`,npcId,region:npc.region,district:npc.district,tags:["meeting","npc"],importance:1,at:stamp()});const identity=mergeIdentity(s.identity,{axes:{orderFreedom:0,honorOpportunism:2,mercyCruelty:1,curiosityPragmatism:2,ambitionIndependence:1,riskSafety:0,loyaltyAutonomy:3},affinities:{combat:0,shadow:0,social:3,trade:0,lore:0}});const nextState={...s,identity,relationships:{...s.relationships,[npcId]:next},relationshipFacets:facets,npcStates:{...s.npcStates,[npcId]:{status:stateForRelationship(facets[npcId]),updatedAt:stamp(),note:"A találkozások hatással vannak a kapcsolatra."}},worldMemories:[memory,...s.worldMemories].slice(0,120),reputationParts:{...s.reputationParts,relationships:s.reputationParts.relationships+1,activity:s.reputationParts.activity+1},journal:[entry("world","Városlakóval találkoztál",`${npc.name} mostantól egy kicsit jobban ismer.`),...s.journal].slice(0,60),gmMessages:[gm("A Szem feljegyezte",`${npc.name} kapcsolatod most ${next}. A következő találkozás már nem ugyanaz lesz.`,"personal"),...s.gmMessages].slice(0,20)}; const ns=recordDynamicEvent(s.narrativeState,{type:"relationship",at:stamp(),npcId,region:npc.region,tags:["npc","relationship"],summary:`Találkozás és kapcsolati változás: ${npc.name}.`,importance:1}); nextState.narrativeState=syncNarrativeDirector(ns,buildNarrativeContext({region:s.currentRegion,playerIdentity:identity,relationshipFacets:facets,memories:[memory,...s.worldMemories],npcStates:nextState.npcStates,questStatus:s.questStatus,activeQuestId:s.trackedQuestId,worldHour:getWorldTime().hour,eyeSignals:s.gmMessages.slice(0,6).map(m=>({title:m.title,body:m.body,tone:m.tone}))}),stamp()); return nextState;}),[update]);
