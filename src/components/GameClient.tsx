@@ -814,7 +814,7 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
     return Boolean(item.slot) && (npc.id === "garran"
       ? (!isForgeProtectedItem(item) && dismantleYieldsForItem(item).length > 0)
       : npc.id === "velka"
-        ? (["armor","shield","boots"].includes(item.slot) && !isForgeProtectedItem(item) && dismantleYieldsForItem(item).length > 0)
+        ? (item.slot !== undefined && ["armor","shield","boots"].includes(item.slot) && !isForgeProtectedItem(item) && dismantleYieldsForItem(item).length > 0)
         : true);
   });
   const regionItems = regionalMarketItems(npc.region).filter(item => isMarketEligible(item));
