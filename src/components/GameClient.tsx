@@ -291,7 +291,7 @@ function ServerClock() {
 
 function ServerTowerClock() {
   // A null initial state produces identical server and first-client markup.
-  // Read the real clock only after hydration has committed.
+  // Read the real clock only after hydration has committed; never derive SSR text from Date.now().
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     const update = () => setNow(Date.now());
