@@ -118,7 +118,7 @@ const rovanHandlerStart = storeSource.indexOf('if(npcId==="rovan" && fn.id==="fn
 const rovanHandlerEnd = storeSource.indexOf("      switch(fn.kind)", rovanHandlerStart);
 assert.ok(rovanHandlerStart >= 0 && rovanHandlerEnd > rovanHandlerStart, "Rovan store handler must remain identifiable.");
 const rovanHandler = storeSource.slice(rovanHandlerStart, rovanHandlerEnd);
-assert.doesNotMatch(rovanHandler, /\\b(applyXpGain|rollReward|gold\\s*:|xp\\s*:|diamonds\\s*:|inventory\\s*:|rewardPity|rewardRolls)\\b/,
+assert.doesNotMatch(rovanHandler, /\b(applyXpGain|rollReward|gold\s*:|xp\s*:|diamonds\s*:|inventory\s*:|rewardPity|rewardRolls)\b/,
   "Rovan investigation handler must not grant or settle rewards.");
 
 console.log("Rovan smoke tests passed.");
