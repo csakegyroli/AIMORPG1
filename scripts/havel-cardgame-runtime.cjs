@@ -44,11 +44,11 @@ assert.equal(havelTrickWinner(card("iron",3),card("iron",3),"havel","iron"), "ha
 
 const aiResponseState = {
   ...practice, phase: "playing", mode: "competition", trickNumber: 1, trumpSuit: "blood", leader: "player",
-  playerHand: [card("seal",2)], havelHand: [card("blood",1),card("iron",5),card("seal",4)],
-  currentTrick: { leader: "player", playerCard: card("iron",5), havelCard: null },
+  playerHand: [card("iron",1),card("seal",2)], havelHand: [card("blood",1),card("iron",5),card("seal",4)],
+  currentTrick: { leader: "player", playerCard: null, havelCard: null },
 };
-const aiFirst = playHavelCard(aiResponseState, "seal-2");
-const aiSecond = playHavelCard(aiResponseState, "seal-2");
+const aiFirst = playHavelCard(aiResponseState, "iron-1");
+const aiSecond = playHavelCard(aiResponseState, "iron-1");
 assert.equal(aiFirst.history[0].havelCard.id, aiSecond.history[0].havelCard.id, "AI response is deterministic");
 assert.equal(aiFirst.history[0].havelCard.suit, "iron", "AI follows lead suit when able");
 
@@ -84,7 +84,7 @@ assert.equal(practiceEnd.challenge.completedMatches, 0, "practice mode does not 
 const reloaded = sanitizeHavelCardGame(practiceEnd, startHavelCardGame("practice"));
 assert.equal(reloaded.phase, practiceEnd.phase);
 assert.equal(reloaded.history.length, 5);
-assert.equal(sanitizeHavelCardGame({ ...practiceEnd, playerHand: [practiceEnd.history[0].playerCard] }, startHavelCardGame("practice")).phase, "idle", "duplicate card save rejected");
+assert.equal(sanitizeHavelCardGame({ ...practiceEnd, playerHand: [practiceEnd.history[0].playerCard] }, game.HAVEL_EMPTY_STATE).phase, "idle", "duplicate card save rejected");
 
 let competition = startHavelCardGame("competition");
 let matches = 0;
@@ -102,6 +102,7 @@ check(storeSource.includes("havelCardGame: sanitizeHavelCardGame(parsed.havelCar
 check(storeSource.includes("const startHavelGame = useCallback"), "store start action exists");
 check(storeSource.includes("const playHavelCard = useCallback"), "store card transaction exists");
 check(storeSource.includes("havel-cardgame:match:"), "match result is idempotently journaled");
+check(storeSource.includes("recordDynamicEvent(next.narrativeState"), "match result is recorded in the existing Dynamic Layer");
 check(storeSource.includes("npcId === \"havel\" && fn.id === \"fn-havel\""), "legacy Havel gamble route is blocked");
 
 console.log("PASS Havel cardgame runtime: 20-card deck, 5-card hands, follow-suit, trump, tie-break, deterministic AI, full practice match, best-of-three competition, reload integrity, duplicate-action rejection and legacy gamble block.");
