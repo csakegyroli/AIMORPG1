@@ -64,3 +64,60 @@ A `workshop/phase-1-crafting-specialization` és a Draft PR #1 összehasonlítva
 ### Következő lépés
 
 Borin célzott tesztjeinek futtatása teljes checkoutban, majd a UI és a mentés/reload viselkedés kézi ellenőrzése. Ezután Borin PR review/owner acceptance; Velka implementációja csak Borin lezárása után indulhat.
+
+
+## 2026-12-03 — Borin Vasmarok / Second implementation wave
+
+- **Aktív NPC:** Borin Vasmarok (`garran`)
+- **Aktív branch:** `workshop/phase-2-borin` — az első hullám commitjai megőrizve; új branch nem készült.
+- **Kiinduló állapot:** az első hullám PR #12 Draft ágának aktuális HEAD-je.
+- **PR #12:** Open / Draft / Unmerged; automatikus merge nem történt.
+- **PR #1:** változatlanul Draft / Unmerged referencia.
+- **WD-09:** továbbra is PENDING; Borin–Velka slot- és szerepkör-allowlistet nem vezettem be.
+
+### Elvégzett fejlesztés
+
+1. **Teljesebb receptkatalógus Borinnál:** a Borin műhely most minden olyan, meglévő itemdefiníciót megjelenít, amely a jelenlegi régióhoz vagy régiós felszereléskészlethez tartozik, slotos, nem védett, és amelyhez a meglévő `craftRecipeForItem` receptet ad. Eltűnt a Borin-katalógus korábbi 8 elemű és közönséges ritkaságra korlátozó UI-szűkítése. Új recept, item, ár vagy stat nem készült.
+2. **Alapanyagkimutatás:** a kiválasztott recept minden inputjánál megjelenik az item neve, a játékos birtokában lévő darabszám, a szükséges darabszám és a hiányzó mennyiség. A hiányzó alapanyag piros figyelmeztetést kap; a craft gomb csak teljes inputkészlet és érvényes nettó inventory-kapacitás mellett aktív.
+3. **Crafting-integráció:** a store továbbra is a közös receptsegédet, inventoryt és item-instance létrehozást használja. Borin esetén szerver/handler oldalon is ellenőrzi a katalógus régiós elérhetőségét és a védett/quest tárgyakat; a UI-szűrés önmagában nem jogosultsági határ. A sikerüzenet felsorolja a ténylegesen felhasznált alapanyagokat és jelzi, hogy külön aranydíj nincs.
+4. **Állapottal igazolt eredmény:** Borin műhely UI-ja csak akkor jelenít meg sikeres eredményt, ha a játékos inventoryjában igazolható a craft inputok levonása és az output példány megjelenése, vagy dismantle esetén a kiválasztott instance eltűnése és a visszanyert anyagok hozzáadása. A sikertelen művelet nem kap sikeres státuszt.
+5. **Inventory-kapacitás:** a craft UI a felhasznált inputok levonása UTÁNI nettó táskaméretet számolja. A dismantle előnézet megmutatja a várható kimeneti darabszámot és a művelet utáni táskaméretet; a store továbbra is végső 80-as korlátot ellenőriz.
+6. **Dismantle UI:** Borinnál a teljes, szétszerelhető inventory-lista látható, nem csak az első 10 tárgy. A visszanyerhető anyagok a meglévő `dismantleYieldsForItem` helperből származnak.
+7. **Kereszt-NPC védelem:** a kibővített katalógus, a teljes dismantle-lista és az állapot-visszaigazoló UI Borinra van korlátozva. Velka és a többi forge NPC korábbi 8 common craft / 10 dismantle lista-megjelenítése megmaradt. Nem módosítottam más városrész kódját.
+
+### Nyitott szolgáltatások és döntések
+
+- **Repair / durability:** nem implementáltam, mert WD-02 és WD-03 továbbra is PENDING; a jelenlegi item-instance modellben nincs condition mező.
+- **+1–+9 enhancement / profession mastery:** nem implementáltam; WD-01 és WD-04 PENDING.
+- **Borin–Velka termékkör:** nem szűkítettem Borint fegyver/pajzs slotokra; WD-09 PENDING. A mostani katalógus a meglévő régiós katalógus és recept helper jelenlegi jogosultságát követi.
+- A dismantle hozam továbbra is a meglévő fél-recept / minimum-1 szabály; nem változtattam gazdasági képletet.
+
+### Második hullámban módosított fájlok
+
+- `src/components/GameClient.tsx` — Borin teljes receptkatalógusa, anyaghiány-kimutatás, inventory-visszaigazolt eredmény, teljes dismantle-lista és kapacitás-előnézet; más forge NPC-k régi UI-viselkedése megőrizve.
+- `src/lib/store.ts` — Borin régiós katalógus- és protected-item validáció; pontos felhasznált inputok a craft sikerüzenetében.
+- `src/app/globals.css` — recept- és alapanyagstátusz UI stílusai.
+- `scripts/borin-smoke.cjs` — kiegészített célzott teszt a közös öt slot receptjeire és dismantle hozamaira, tranzakció replay/collision/retry viselkedésre, protected-item ellenőrzésre, katalógusra, inputhiányra és kapacitás-előnézetre.
+- `docs/development-reports/WORKSHOP_DEVELOPMENT_LOG.md` — második hullám naplóbejegyzése.
+
+### Fontos commitok
+
+- [Teljes Borin receptkatalógus](https://github.com/csakegyroli/AIMORPG1/commit/824eb3a80c58b0e3f264594cfe78ebbbc50bb84e) — `824eb3a`
+- [Inventory-visszaigazolt műveleti eredmény](https://github.com/csakegyroli/AIMORPG1/commit/8bbb3ec2ed6ff98ddc5a1b5fbb6baa8f6913c411) — `8bbb3ec`
+- [Recept és anyaghiány UI](https://github.com/csakegyroli/AIMORPG1/commit/3c69ae51a9664bf591ff76c5d381aae76d337218) — `3c69ae5`
+- [Teljes dismantle-lista és kapacitás-előnézet](https://github.com/csakegyroli/AIMORPG1/commit/adb4a68bfb58fc5fd6f104b2c36ecccab0162750) — `adb4a68`
+- [Borin régiós és védett tárgy validáció](https://github.com/csakegyroli/AIMORPG1/commit/9531868f315f3e2bd30f94f32e9b0b95aff296d5) — `9531868`
+- [Craft success input-kimutatás](https://github.com/csakegyroli/AIMORPG1/commit/9abb4b761950269da92da5c6f6e6e3c95c9fef38) — `9abb4b7`
+- [Bővített Borin smoke teszt](https://github.com/csakegyroli/AIMORPG1/commit/fe678a673eb6e542f637293034d9d51a54f7093d) — `fe678a6`
+
+### Tesztállapot
+
+- A `scripts/borin-smoke.cjs` célzott tesztcsomag kibővült; **a tesztfájl nem lett lefuttatva**.
+- `npm test`, `npm run lint`, `npm run build`: **NOT RUN**.
+- Ebben a munkamenetben nincs helyi repository checkout vagy projektfüggőség-környezet. A GitHub elérése a konténerből DNS-hiba miatt nem működik (`Could not resolve host: github.com`); ezért nem tudtam a branchet lokálisan checkoutolni és a teszteket végrehajtani.
+- GitHub Actions workflow run / commit status nem érkezett a PR headhez.
+- A forrásfájlok GitHubon visszaolvasva ellenőrizve; ez nem helyettesíti a TypeScript typechecket, a futtatott smoke tesztet vagy a böngészős QA-t.
+
+### Következő lépés
+
+A branchet teljes helyi checkoutban kell ellenőrizni: `node scripts/borin-smoke.cjs`, majd `npm test`, `npm run lint`, `npm run build` és böngészős craft/dismantle teszt. Borin csak ezek és projektgazdai review után zárható le; Velka implementációja addig nem indul.
