@@ -646,7 +646,7 @@ export function useGameStore(): GameState {
         }
         case "forge": case "leatherwork": {
           if(targetId?.startsWith("craft:")){
-            const recipeId=targetId.slice(6); const crafted=itemById(recipeId); if(!crafted||!crafted.slot||crafted.sideQuestOnly||crafted.category==="relic"||crafted.marketEligible===false){result={success:false,message:"Ez a történeti vagy egyedi tárgy nem készíthető ebben a műhelyben."};return s;}
+            const recipeId=targetId.slice(6); const crafted=itemById(recipeId); if(!crafted||!crafted.slot||crafted.sideQuestOnly||crafted.category==="relic"||crafted.marketEligible===false||(npcId==="garran"&&isForgeProtectedItem(crafted))){result={success:false,message:"Ez a történeti vagy egyedi tárgy nem készíthető ebben a műhelyben."};return s;} const availableInRegion=Boolean(crafted.regions?.includes(npc.region)||crafted.setId?.startsWith(`${npc.region}_`)); if(npcId==="garran"&&!availableInRegion){result={success:false,message:"Ez a tárgy nem tartozik Borin jelenlegi régiós receptkínálatához."};return s;}
             const recipeNeed=craftRecipeForItem(crafted, npc.region);
             if(!recipeNeed.length || recipeNeed.some(req=>!Number.isInteger(req.count)||req.count<1||!itemById(req.id))){result={success:false,message:"Ehhez a tárgyhoz nincs érvényes, jóváhagyott műhelyrecept."};return s;}
             const counts=new Map<string,number>(); next.inventory.forEach(inv=>counts.set(inv.itemId,(counts.get(inv.itemId)??0)+1));
