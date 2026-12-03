@@ -7,7 +7,7 @@ import { rollReward, explainRewardRoll, nextRewardPity, type RewardPityState, ty
 import { getWorldTime } from "./worldTime";
 import { craftRecipeForItem, dismantleYieldsForItem } from "./itemSystem";
 import { isMarketEligible, isSellable, itemAvailableInRegion, itemLegalStatus, itemSourceLabel, itemCategory } from "./itemSystem";
-import type { AvatarId, EquipmentSlot, GmMessage, InventoryItem, ItemId, JournalEntry, NpcId, QuestChoice, QuestDefinition, QuestId, QuestStatus, RegionId, ReputationBreakdown, Stats, TemporaryItemBuff, TemporaryStatBuff, StatId, HavelCardGameState, HavelGameMode } from "./types";
+import type { AvatarId, EquipmentSlot, GmMessage, InventoryItem, ItemId, JournalEntry, NpcId, QuestChoice, QuestDefinition, QuestId, QuestStatus, RegionId, ReputationBreakdown, Stats, TemporaryItemBuff, TemporaryStatBuff, StatId, HavelGameMode } from "./types";
 import { addMemory, applyFacetDelta, createFacetDelta, createInitialNpcRuntime, createInitialPlayerIdentity, createInitialRelationshipFacets, identityDeltaForChoice, mergeIdentity, relationshipAggregate, stateForRelationship, npcIsPresent as npcRuntimePresent, type NpcRuntimeMap, type PlayerIdentityState, type RelationshipFacetMap, type WorldMemory } from "./simulation";
 import { deriveRegionAccess } from "./campaign";
 import { HAVEL_EMPTY_STATE, sanitizeHavelCardGame, startHavelCardGame as createHavelCardGame, startNextHavelMatch as createNextHavelMatch, playHavelCard as applyHavelCard, advanceHavelTrick as applyHavelTrick } from "./havelCardGame";
