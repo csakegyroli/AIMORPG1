@@ -24,10 +24,9 @@ async function readSavedPlayerState(page: import("@playwright/test").Page) {
 }
 
 test("Damar warehouse accept + hold custody persists across reload without changing player inventory or gold", async ({ page }) => {
-  // A fresh browser context gives this test an isolated origin storage. Only the
-  // introductory overlay is marked seen so the scenario can start without manual setup.
+  // Each Playwright test gets a fresh browser context (isolated origin storage).
+  // Mark only the introductory overlay as seen; preserve the app save on reload.
   await page.addInitScript(() => {
-    window.localStorage.clear();
     window.localStorage.setItem("aimorpg-prologue-seen-v1", "1");
   });
 
