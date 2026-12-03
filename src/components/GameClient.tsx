@@ -290,16 +290,23 @@ function ServerClock() {
 }
 
 function ServerTowerClock() {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 15000); return () => window.clearInterval(timer); }, []);
-  const time = getWorldTime(now);
-  const minuteDeg = time.minute * 6;
-  const hourDeg = ((time.hour % 12) * 60 + time.minute) * 0.5;
-  const lantern = time.phase === "hajnal" || time.phase === "alkonyat" || time.phase === "éjszaka";
-  return <div className={`server-tower-clock ${lantern ? "lantern-on" : ""}`} title="A királyság hivatalos szerverideje · 12 valós óra = 1 királysági nap" aria-label={`Szerveridő: ${time.label}`}>
+  // A null initial state produces identical server and first-client markup.
+  // Read the real clock only after hydration has committed.
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    const update = () => setNow(Date.now());
+    update();
+    const timer = window.setInterval(update, 15000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const time = now === null ? null : getWorldTime(now);
+  const minuteDeg = time ? time.minute * 6 : 0;
+  const hourDeg = time ? ((time.hour % 12) * 60 + time.minute) * 0.5 : 0;
+  const lantern = Boolean(time && (time.phase === "hajnal" || time.phase === "alkonyat" || time.phase === "éjszaka"));
+  return <div className={`server-tower-clock ${lantern ? "lantern-on" : ""}`} title="A királyság hivatalos szerverideje · 12 valós óra = 1 királysági nap" aria-label={time ? `Szerveridő: ${time.label}` : "Szerveridő betöltése"}>
     <div className="clock-tower-cap"><i/><i/><i/></div>
     <div className="clock-tower-body"><div className="clock-face"><span className="clock-12">12</span><span className="clock-3">3</span><span className="clock-6">6</span><span className="clock-9">9</span><b className="clock-hand hour" style={{ transform: `translateX(-50%) rotate(${hourDeg}deg)` }} /><b className="clock-hand minute" style={{ transform: `translateX(-50%) rotate(${minuteDeg}deg)` }} /><em className="clock-center" /></div><div className="clock-tower-lantern"/></div>
-    <div className="server-tower-copy"><small>KIRÁLYSÁGI SZERVERIDŐ</small><strong>{time.hour.toString().padStart(2,"0")}:{time.minute.toString().padStart(2,"0")}</strong><span>{time.year}. év · {time.season} · {time.day}. nap · {time.phase}</span></div>
+    <div className="server-tower-copy"><small>KIRÁLYSÁGI SZERVERIDŐ</small><strong>{time ? `${time.hour.toString().padStart(2,"0")}:${time.minute.toString().padStart(2,"0")}` : "--:--"}</strong><span>{time ? `${time.year}. év · ${time.season} · ${time.day}. nap · ${time.phase}` : "A toronyóra szinkronizálása…"}</span></div>
   </div>;
 }
 
