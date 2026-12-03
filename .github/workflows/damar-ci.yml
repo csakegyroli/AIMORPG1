@@ -13,8 +13,13 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: node scripts/damar-shipment-smoke.cjs
-      - run: npm test
-      - run: npm run lint
-      - run: npm run build
+      - id: install
+        run: npm ci
+      - if: always() && steps.install.outcome == 'success'
+        run: node scripts/damar-shipment-smoke.cjs
+      - if: always() && steps.install.outcome == 'success'
+        run: npm test
+      - if: always() && steps.install.outcome == 'success'
+        run: npm run lint
+      - if: always() && steps.install.outcome == 'success'
+        run: npm run build
