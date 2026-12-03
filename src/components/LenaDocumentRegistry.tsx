@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { getDocumentRegistryView } from "@/lib/documentRegistry";
+import { getDocumentRegistryView, getVerifiedRovanDocumentReferences } from "@/lib/documentRegistry";
 import type { GameState } from "@/lib/store";
 
 export function LenaDocumentRegistry({ game, notify }: { game: GameState; notify: (message: string) => void }) {
@@ -37,6 +37,6 @@ export function LenaDocumentRegistry({ game, notify }: { game: GameState; notify
         </details>
       </article>;
     })}</div>
-    <p><b>Rovan átadható hitelesített dokumentumai:</b> {getDocumentRegistryView(game.documentRegistryState, game.inventory, game.shipments).filter(record => record.authenticityStatus === "verified" && record.documentId.startsWith("lena-doc-")).length === 0 ? "Jelenleg nincs ügyhöz rendelt, hitelesített és custody-val rendelkező dokumentum." : "A jogosultsági szűrőn átment dokumentumok elérhetők."}</p>
+    <p><b>Rovan átadható hitelesített dokumentumai:</b> {getVerifiedRovanDocumentReferences(game.documentRegistryState, game.inventory, game.shipments).length === 0 ? "Jelenleg nincs ügyhöz rendelt, hitelesített és custody-val rendelkező dokumentum." : `${getVerifiedRovanDocumentReferences(game.documentRegistryState, game.inventory, game.shipments).length} hitelesített hivatkozás átadható.`}</p>
   </section>;
 }
