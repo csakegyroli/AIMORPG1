@@ -11,7 +11,15 @@ const compiled = ts.transpileModule(helperSource, {
 }).outputText;
 const loaded = { exports: {} };
 vm.runInNewContext(compiled, { exports: loaded.exports, require, module: loaded });
-const { resolveRovanInvestigationAction, ROVAN_CASE_FLAG_KEYS } = loaded.exports;
+const { resolveRovanInvestigationAction, getRovanInvestigationView, ROVAN_CASE_FLAG_KEYS } = loaded.exports;
+const shipmentPath = path.join(__dirname, "..", "src", "lib", "shipmentService.ts");
+const shipmentSource = fs.readFileSync(shipmentPath, "utf8");
+const shipmentCompiled = ts.transpileModule(shipmentSource, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const shipmentModule = { exports: {} };
+vm.runInNewContext(shipmentCompiled, { exports: shipmentModule.exports, require, module: shipmentModule });
+const { createInitialShipmentState } = shipmentModule.exports;
 
 const empty = {};
 const opened = resolveRovanInvestigationAction(empty, "open");
@@ -39,7 +47,6 @@ assert.equal(resolveRovanInvestigationAction({ [ROVAN_CASE_FLAG_KEYS.status]: "c
 
 
 
-const { getRovanInvestigationView } = loaded.exports;
 const unopenedView = getRovanInvestigationView({});
 assert.equal(unopenedView.caseState, "not_open");
 assert.equal(unopenedView.canSubmitReport, false);
@@ -66,6 +73,21 @@ assert.equal(witnessView.requirements.every((requirement) => requirement.referen
 assert.equal(shipmentView.requirements.every((requirement) => requirement.state === "missing"), true);
 assert.equal(shipmentView.requirements.every((requirement) => requirement.referenceId === null), true);
 
+const seededShipments = createInitialShipmentState(["warehouseSeal", "sealedLedger", "merchantInk"]);
+const shipmentBackedView = getRovanInvestigationView(shipmentFlags, seededShipments);
+assert.equal(shipmentBackedView.caseState, "awaiting_sources");
+assert.equal(shipmentBackedView.evidenceReferenceState, "unverified");
+assert.equal(shipmentBackedView.canSubmitReport, false);
+assert.equal(shipmentBackedView.requirements[0].state, "unverified");
+assert.equal(shipmentBackedView.requirements[0].referenceId, "shipment-gate-001");
+assert.equal(shipmentBackedView.requirements[0].relatedReferenceIds[0], "line-gate-001-01");
+assert.equal(shipmentBackedView.requirements[1].state, "unverified");
+assert.equal(shipmentBackedView.requirements[1].referenceId, "shipment-gate-001:dispatch:line-gate-001-01");
+assert.deepEqual(shipmentBackedView.requirements[1].relatedReferenceIds, ["shipment-gate-001", "line-gate-001-01"]);
+assert.equal(shipmentBackedView.requirements[2].state, "missing");
+assert.equal(shipmentBackedView.requirements[2].referenceId, null);
+assert.equal(shipmentBackedView.requirements.some(requirement => requirement.state === "verified"), false);
+
 
 const closedView = getRovanInvestigationView({ [ROVAN_CASE_FLAG_KEYS.status]: "closed", [ROVAN_CASE_FLAG_KEYS.approach]: "formal_documents" });
 assert.equal(closedView.caseState, "closed");
@@ -80,13 +102,16 @@ assert.match(storeSource, /npcId==="rovan" && fn\.id==="fn-rovan"/);
 assert.match(storeSource, /activateSideQuest\(narrativeState,ROVAN_CASE_RUNTIME_ID/);
 assert.match(storeSource, /recordDynamicEvent\(narrativeState/);
 assert.match(uiSource, /rovan:approach:/);
-assert.match(uiSource, /A bizonyítéki vizsgálat még nincs bekötve/);
+assert.match(uiSource, /A Shipment-források elérhetők, de még nem hitelesítettek/);
 assert.match(uiSource, /rovan-investigation-result/);
 assert.match(uiSource, /Hiányzó forrás/);
 assert.match(uiSource, /Forrás elérhető, de nem ellenőrzött/);
 assert.match(uiSource, /A szükséges forrásrekordok hiányoznak/);
 assert.match(uiSource, /Van forrásrekord, de a hitelesség vagy eredet nincs ellenőrizve/);
 assert.match(uiSource, /Hitelesített bizonyítékot a felület csak ellenőrzött forráshivatkozás alapján jelez/);
+assert.match(uiSource, /getRovanInvestigationView\(rovanCaseFlags, game\.shipments\)/);
+assert.match(uiSource, /Forráshivatkozás:/);
+assert.match(storeSource, /applyShipmentLineAction\(s\.shipments/);
 
 // Missing or absent references must never be represented as verified.
 for (const approach of ["formal_documents", "independent_statements", "shipment_records"]) {
