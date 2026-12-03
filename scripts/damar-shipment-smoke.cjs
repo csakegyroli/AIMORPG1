@@ -10,6 +10,7 @@ r=run(r.state,"line-gate-001-03","accept",2,"line-three");assert.equal(r.state.s
 for(const q of [0,-1,1.5,NaN,Infinity])assert.equal(run(base(),"line-gate-001-01","accept",q,"bad-"+String(q)).success,false);
 assert.equal(run(base(),"missing","accept",1,"bad-line").success,false);
 assert.equal(s.createShipment("bad",[{id:"l",itemId:"missing",sourceLot:"lot",declaredQuantity:1}],ids),null);
+const sameItemShipment=s.createShipment("multi-source",[{id:"source-a",itemId:"warehouseSeal",sourceLot:"lot-a",declaredQuantity:2},{id:"source-b",itemId:"warehouseSeal",sourceLot:"lot-b",declaredQuantity:3}],ids);assert.equal(sameItemShipment.manifestLines.length,2);assert.notEqual(sameItemShipment.manifestLines[0].sourceLot,sameItemShipment.manifestLines[1].sourceLot);
 const dup=run(r.state,"line-gate-001-02","reject",4,"reject");assert.equal(dup.duplicate,true);assert.equal(dup.changed,false);
 const collision=run(r.state,"line-gate-001-02","accept",4,"reject");assert.equal(collision.collision,true);
 const failed=run(base(),"line-gate-001-01","accept",99,"failed-preflight");assert.equal(failed.success,false);assert.equal(failed.state.transactions["failed-preflight"],undefined);
