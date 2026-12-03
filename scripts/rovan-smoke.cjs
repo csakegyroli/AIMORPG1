@@ -83,7 +83,7 @@ assert.equal(shipmentBackedView.requirements[0].referenceId, "shipment-gate-001"
 assert.equal(shipmentBackedView.requirements[0].relatedReferenceIds[0], "line-gate-001-01");
 assert.equal(shipmentBackedView.requirements[1].state, "unverified");
 assert.equal(shipmentBackedView.requirements[1].referenceId, "shipment-gate-001:dispatch:line-gate-001-01");
-assert.deepEqual(shipmentBackedView.requirements[1].relatedReferenceIds, ["shipment-gate-001", "line-gate-001-01"]);
+assert.equal(shipmentBackedView.requirements[1].relatedReferenceIds.join("|"), "shipment-gate-001|line-gate-001-01");
 assert.equal(shipmentBackedView.requirements[2].state, "missing");
 assert.equal(shipmentBackedView.requirements[2].referenceId, null);
 assert.equal(shipmentBackedView.requirements.some(requirement => requirement.state === "verified"), false);
