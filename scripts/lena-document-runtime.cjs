@@ -44,6 +44,9 @@ const shipmentView = views.find(v=>v.documentId==="fixture-no-issuer");
 assert.equal(shipmentView.custody.referenceId,"shipment-fixture");
 assert.equal(shipmentView.custodyChain[0].manifestLineId,"line-fixture");
 assert.equal(shipmentView.custodyChain[0].custodyEventId,"event-fixture");
+const noCustodyViews = registry.getDocumentRegistryView({verifications:{}},[],{shipments:{}});
+assert.equal(noCustodyViews.find(v=>v.documentId==="fixture-valid").custody,null,"Missing custody must remain absent.");
+assert.equal(noCustodyViews.find(v=>v.documentId==="fixture-valid").custodyChain.length,0);
 const handoffState = {verifications:{"fixture-valid":valid}};
 assert.equal(registry.getVerifiedRovanDocumentReferences(handoffState,inventory,shipments).length,1,"Only verified, explicitly case-eligible sources with custody may cross the Rovan boundary.");
 
