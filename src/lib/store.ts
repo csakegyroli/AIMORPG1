@@ -951,6 +951,7 @@ export function useGameStore(): GameState {
     let result = { success: false, message: "Havel kártyaasztala jelenleg nem érhető el." };
     update(s => {
       const npc = NPCS.find(item => item.id === "havel");
+      if (!["idle", "matchComplete", "challengeComplete"].includes(s.havelCardGame.phase)) return s;
       if (!npc || s.currentRegion !== npc.region || !npcRuntimePresent(npc, getWorldTime().hour, s.npcStates.havel)) return s;
       const havelCardGame = createHavelCardGame(mode, s.havelCardGame);
       result = { success: true, message: mode === "practice" ? "Gyakorló mérkőzés indult. Nincs tét és nincs jutalom." : "A három mérkőzéses kihívás elindult. Nincs tét és nincs pénznyeremény." };
