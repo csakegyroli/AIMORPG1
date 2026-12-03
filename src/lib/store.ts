@@ -656,7 +656,7 @@ export function useGameStore(): GameState {
             for(const req of recipeNeed){let left=req.count;inv=inv.filter(x=>{if(left<=0||x.itemId!==req.id)return true;left--;return false;});}
             if(inv.length+1>80){result={success:false,message:"A táskád megtelt (80/80). Szabadíts fel egy helyet a művelet előtt."};return s;}
             inv.push(makeInventoryItem(crafted.id));
-            next={...next,inventory:inv}; used(); result={success:true,message:"Elkészült: "+crafted.name+". Nem számítottunk fel külön aranydíjat."}; break;
+            next={...next,inventory:inv}; used(); const consumedLabel=recipeNeed.map(req=>`${itemById(req.id)?.name??req.id} × ${req.count}`).join(", "); result={success:true,message:`Elkészült: ${crafted.name}. Felhasznált alapanyagok: ${consumedLabel}. Külön aranydíj nincs.`}; break;
           }
           if(targetId){
             const idx=next.inventory.findIndex(i=>i.instanceId===targetId); if(idx<0){result={success:false,message:"A kiválasztott tárgy nincs a táskádban."};return s;}
