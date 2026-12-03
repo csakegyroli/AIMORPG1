@@ -288,7 +288,7 @@ export const SIVEN_EXPEDITION_ROUTES: readonly SivenExpeditionRouteDefinition[] 
       ]},
     ],
   },
-] as const;
+];
 
 export function createInitialSivenExpeditionState(): SivenExpeditionState {
   return { current: null, history: [], processedRequestIds: [] };
