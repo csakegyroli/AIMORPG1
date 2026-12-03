@@ -113,7 +113,7 @@ export function speakNpcState(
     eyeSignals: state.gmMessages.slice(0, 6).map(message => ({ title: message.title, body: message.body, tone: message.tone })),
   });
   const topics = getAvailableDialogueTopics(context, npcId, atMs);
-  const topic = topics.find(candidate => candidate.id === topicId) || topics[0];
+  const topic = topicId ? topics.find(candidate => candidate.id === topicId) : topics[0];
   if (!topic) return { state, result: { success: false, message: "Most nincs új beszélgetési téma." } };
   const alreadySeen = Boolean(state.narrativeState.runtime.dialogue.sessions[npcId]?.topicsSeen.includes(topic.id));
   const narrativeState = markDialogueTopicSeen(state.narrativeState, npcId, topic.id, atMs);
