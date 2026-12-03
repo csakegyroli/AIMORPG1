@@ -133,6 +133,32 @@ try {
   const itemIds = new Set(content.ITEMS.map((item) => item.id));
   assert.equal(itemIds.size, content.ITEMS.length, "Item IDs must be unique after content expansion.");
 
+  const zoraFunction = content.NPC_FUNCTIONS.find(fn => fn.id === "fn-zora");
+  const zoraVisibleItems = itemSystem.regionalMarketItems("outskirts");
+  assert.ok(zoraFunction && zoraFunction.kind === "spiceTrade", "Zora must retain her authored spice-trade function.");
+  assert.equal(zoraFunction.itemIds?.length, 25, "Zora must expose the 25 source-verified Outskirts catalogue items.");
+  assert.deepEqual([...zoraFunction.itemIds].sort(), zoraVisibleItems.map(item => item.id).sort(), "Zora's explicit purchase catalogue must match the verified visible regional catalogue.");
+  assert.ok(zoraVisibleItems.every(itemSystem.isMarketEligible), "Every Zora offer must pass the shared market-eligibility rule.");
+  assert.ok(zoraVisibleItems.every(item => itemSystem.itemAvailableInRegion(item, "outskirts")), "Every Zora offer must be valid in the Outskirts region.");
+  const zoraStoreSource = fs.readFileSync(path.join(root, "src/lib/store.ts"), "utf8");
+  assert.ok(zoraStoreSource.includes('fn.kind === "spiceTrade" && (!selectedId || !fn.itemIds?.includes(selectedId as ItemId) || !item || !isMarketEligible(item) || !itemAvailableInRegion(item, npc.region))'), "Zora must reject missing, unlisted, missing-definition, non-market, and wrong-region items.");
+  assert.ok(zoraStoreSource.includes("marketPrice(item.basePrice, s.marketDemand[item.id] ?? 0, s.relationships[npc.id] ?? 0, s.equipment, npc.region, item.id)"), "Zora must use the shared regional market price formula.");
+  assert.ok(zoraStoreSource.includes("createNpcTransactionGuard(128)") && zoraStoreSource.includes("zoraTransactionGuard.current!.execute") && zoraStoreSource.includes('status === "executed"'), "Zora purchases must use bounded persistent action receipts instead of the expired 500ms cooldown.");
+  assert.ok(zoraStoreSource.includes("Math.min(40,(next.marketDemand[item.id]??0)+4)"), "A successful Zora purchase must update shared market demand.");
+  assert.ok(zoraStoreSource.includes('title:"Vásárlás Zorától"') && zoraStoreSource.includes('type:"world_flag"'), "A Zora purchase must create a journal/memory and dynamic narrative event.");
+  assert.ok(zoraStoreSource.includes('". Ár: "+cost+" arany. Maradt: "+next.gold+" arany'), "Purchase feedback must report the actual charged price and remaining gold.");
+  assert.match(zoraStoreSource, /if\(cost>0&&!setGold\(cost\)/, "Zora purchases must use the shared gold balance.");
+  assert.match(zoraStoreSource, /if\(next\.inventory\.length>=80\)/, "Zora purchases must respect the shared 80-slot inventory limit.");
+  const zoraUiSource = fs.readFileSync(path.join(root, "src/components/GameClient.tsx"), "utf8");
+  assert.match(zoraUiSource, /fn\.itemIds\?\.length \? fn\.itemIds\.map\(id=>getItem\(id\)\)/, "Zora's explicit catalogue must drive the existing merchant UI.");
+  assert.match(zoraUiSource, /game\.useNpcFunction\(npc\.id,fn\.id,.*activeShop\.id/, "Merchant UI must submit the selected item ID to the shared NPC transaction handler.");
+  assert.ok(zoraUiSource.includes('const shopPrice = (item:ItemDefinition) => npc.id==="zora" ? marketPrice(item.basePrice,game.marketDemand[item.id]??0,game.relationships[npc.id]??0,game.equipment,npc.region,item.id) : item.basePrice;'), "Zora's UI must display the same live price calculation as the shared economy.");
+  assert.ok(zoraUiSource.includes('game.currentRegion!==npc.region ? "Nem a Régi Piacon tartózkodsz."') && zoraUiSource.includes('"Zora jelenleg nincs a pultjánál."'), "Zora purchases must reflect region and NPC availability.");
+  assert.ok(zoraUiSource.includes("Beszélgetek Zorával") && zoraUiSource.includes("dialogueText"), "The merchant panel must link to Zora's authored narrative dialogue.");
+  assert.ok(zoraUiSource.includes('zoraProfile?.history') && zoraUiSource.includes('zoraProfile?.motivation') && zoraUiSource.includes('zoraProfile?.secret'), "Zora's authored history, motivation, and secret must be used by dialogue topics.");
+  assert.ok(zoraUiSource.includes("Készlet: katalógusban szerepel, darabszám nem követett"), "The UI must not invent a numeric stock count.");
+  assert.match(zoraUiSource, /disabled=\{Boolean\(zoraPurchaseBlockReason\)\|\|zoraPurchasePending\}/, "Zora's purchase button must be disabled for failed preflight and pending submits.");
+
   assert.ok(content.ITEMS.length >= 180, `The v2 item expansion should have at least 180 items, found ${content.ITEMS.length}.`);
   assert.ok(content.ITEMS.some(item => item.id === "firstWitnessLens"), "The Eye relic must be available as authored content.");
   assert.ok(content.ITEMS.filter(item => item.synergyTags?.length).length >= 15, "Expected multiple synergy-capable items.");
@@ -433,6 +459,9 @@ try {
   assert.equal(dialogueCtx.discoveredBackstoryLevel, "motivation");
   const topics = narrative.getAvailableDialogueTopics(dialogueTestContext, firstOutskirts.id);
   assert.ok(topics.some(t=>t.kind === "introduction"));
+  assert.ok(content.NPC_STORIES.zora?.history && content.NPC_STORIES.zora?.motivation && content.NPC_STORIES.zora?.secret, "Zora must retain her authored dialogue/backstory profile.");
+  const zoraDialogueTopics = narrative.getAvailableDialogueTopics(dialogueTestContext, "zora");
+  assert.ok(zoraDialogueTopics.some(t=>t.id === "zora:intro") && zoraDialogueTopics.some(t=>t.id === "zora:function"), "Zora must be reachable through the shared dialogue choice system.");
   if (runtimeState.runtime.sideQuests.records[0]) {
     const sqId = runtimeState.runtime.sideQuests.records[0].id;
     const active = narrative.activateSideQuest(runtimeState, sqId);

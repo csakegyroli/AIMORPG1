@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ITEMS, NPCS, QUESTS, REGIONS, STAT_DEFINITIONS, OUTSKIRTS_DISTRICTS, REGION_DISTRICTS, NPC_STORIES, NPC_FUNCTIONS } from "@/lib/content";
 import { getEffectiveStats, getItem, getActiveEquipmentSetProgress, groupScore, marketPrice, sellingPrice, XP_FOR_LEVEL } from "@/lib/rules";
-import { ITEM_CATEGORY_LABELS, ITEM_LEGAL_LABELS, itemCategory, itemLegalStatus, regionalMarketItems, REGIONAL_MARKET_NAMES, isMarketEligible, getEquipmentSet, getEquipmentSetCollectionProgress, craftRecipeForItem, dismantleYieldsForItem } from "@/lib/itemSystem";
+import { ITEM_CATEGORY_LABELS, ITEM_LEGAL_LABELS, itemCategory, itemLegalStatus, regionalMarketItems, REGIONAL_MARKET_NAMES, isMarketEligible, itemAvailableInRegion, getEquipmentSet, getEquipmentSetCollectionProgress, craftRecipeForItem, dismantleYieldsForItem } from "@/lib/itemSystem";
 import { getReputation, useGameStore } from "@/lib/store";
 import { buildNarrativeContext, getAvailableDialogueTopics, evaluateSideQuestChoice } from "@/lib/narrative";
 import { rewardPreview } from "@/lib/rewardEconomy";
@@ -18,7 +18,7 @@ import { EyeEntity, EyeMark } from "@/components/EyeEntity";
 import { NPC_PORTRAIT_ART, REGION_ART, districtArtFor, itemArtFor, itemArtKindFor } from "@/lib/visualAssets";
 import { API_BASE, apiJson, errorMessage } from "@/lib/clientApi";
 import type { GameState } from "@/lib/store";
-import type { AvatarId, EquipmentSlot, ItemDefinition, QuestDefinition, RegionId, ViewId } from "@/lib/types";
+import type { AvatarId, EquipmentSlot, ItemDefinition, QuestDefinition, QuestRequirement, RegionId, ViewId } from "@/lib/types";
 
 const navGroups: { id: string; label: string; items: { id: ViewId; icon: string; label: string }[] }[] = [
   { id: "kingdom", label: "A királyság", items: [
@@ -405,7 +405,7 @@ function questItemCount(game: GameState, itemId?: string){ return itemId ? game.
 function questEffectiveStats(game: GameState){
   return getEffectiveStats(game.baseStats, game.equipment, game.temporaryStatBuffs, game.temporaryItemBuffs);
 }
-function questRequirementSatisfied(game: GameState, req: any){
+function questRequirementSatisfied(game: GameState, req: QuestRequirement){
   if(req.itemId) return questItemCount(game,req.itemId) >= (req.count ?? 1);
   if(req.gold) return game.gold >= req.gold;
   if(req.reputation) return getReputation(game) >= req.reputation;
@@ -413,7 +413,7 @@ function questRequirementSatisfied(game: GameState, req: any){
   if(req.npcId) return (game.relationships[req.npcId] ?? 0) >= (req.relationMin ?? 0);
   return true;
 }
-function questRequirementLabel(game: GameState, req: any){
+function questRequirementLabel(game: GameState, req: QuestRequirement){
   if(req.itemId){ const item=getItem(req.itemId); const have=questItemCount(game,req.itemId); return `${item.name} ${Math.min(have,req.count??1)}/${req.count??1}`; }
   if(req.gold) return `Arany ${game.gold}/${req.gold}`;
   if(req.reputation) return `Hírnév ${getReputation(game)}/${req.reputation}`;
@@ -655,7 +655,7 @@ function LivingRegionWorld({ region, game, now, notify, setSelectedNpc, setNpcOv
   const time=getWorldTime(now);
   const districts=REGION_DISTRICTS.filter(d=>d.region===region);
   const district=districts.find(d=>d.id===selectedDistrict)??null;
-  const cfg=region==="palace"?{
+  const cfg: { name:string; eyebrow:string; title:string; intro:string; question:string; rhythm:string; art:string; live:string; note:string; places:Record<string,string[]>; rumors:Record<string,string[]> } = region==="palace"?{
     name:"KIRÁLYI PALOTA", eyebrow:"A HATALOM ÁRNYÉKA", title:"Négy udvar. Egy korona. Végtelen érdek.",
     intro:"A Belvárosból idáig már nem elég vagyonnal megérkezni. Meghívás, bizalom és olyan kapcsolatok kellenek, amelyeknek súlya van. A palota minden folyosója döntésekhez vezet — csak nem mindig a tiédhez.",
     question:"Ki irányít valójában, amikor a korona hallgat?", rhythm: time.hour<7?"Őrség és titkos jelentések":time.hour<12?"Audienciák és hivatalos ügyek":time.hour<17?"Tárgyalások és szövetségek":time.hour<22?"Vacsorák, meghívások és háttéralkuk":"Éjszakai futárok és lezárt ajtók",
@@ -755,9 +755,40 @@ function LockedRegionModal({ game, regionId, onClose }: { game: GameState; regio
   </div>;
 }
 
+const ZORA_PENDING_ACTIONS_KEY = "aimorpg-zora-pending-actions-v2";
+type ZoraPendingAction = { itemId:string; actionId:string; price:number };
+function getZoraPurchaseAction(itemId:string, currentPrice:number): ZoraPendingAction | null {
+  try {
+    const raw = window.localStorage.getItem(ZORA_PENDING_ACTIONS_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    const entries: ZoraPendingAction[] = parsed && typeof parsed === "object" && (parsed as {version?:number}).version === 2 && Array.isArray((parsed as {entries?:unknown[]}).entries)
+      ? (parsed as {entries:unknown[]}).entries.filter((entry): entry is ZoraPendingAction => !!entry && typeof entry === "object" && typeof (entry as ZoraPendingAction).itemId === "string" && typeof (entry as ZoraPendingAction).actionId === "string" && (entry as ZoraPendingAction).actionId.length >= 8 && typeof (entry as ZoraPendingAction).price === "number" && Number.isFinite((entry as ZoraPendingAction).price)).slice(-16)
+      : [];
+    const existing = entries.find(entry => entry.itemId === itemId);
+    if (existing) return existing;
+    const actionId = `zora-${typeof window.crypto?.randomUUID === "function" ? window.crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
+    const action = {itemId,actionId,price:currentPrice};
+    window.localStorage.setItem(ZORA_PENDING_ACTIONS_KEY, JSON.stringify({version:2,entries:[...entries,action].slice(-16)}));
+    return action;
+  } catch {
+    return null;
+  }
+}
+function clearZoraPurchaseActionId(itemId:string, actionId:string) {
+  try {
+    const raw = window.localStorage.getItem(ZORA_PENDING_ACTIONS_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    if (!parsed || typeof parsed !== "object" || (parsed as {version?:number}).version !== 2 || !Array.isArray((parsed as {entries?:unknown[]}).entries)) return;
+    const entries = (parsed as {entries:unknown[]}).entries.filter((entry) => !entry || typeof entry !== "object" || (entry as ZoraPendingAction).itemId !== itemId || (entry as ZoraPendingAction).actionId !== actionId);
+    window.localStorage.setItem(ZORA_PENDING_ACTIONS_KEY, JSON.stringify({version:2,entries}));
+  } catch {
+    // The Store's persistent receipt remains the authoritative client-side replay guard.
+  }
+}
+
 function safeItemSourceLabel(item: ItemDefinition){ return item.origin ?? (item.regions?.length ? item.regions.join(", ") : "Ismeretlen eredet"); }
 
-function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof NPCS[number]; notify:(t:string)=>void }) {
+function NpcFunctionPanel({ game, npc, notify, onSpeak }: { game: GameState; npc: typeof NPCS[number]; notify:(t:string)=>void; onSpeak?:()=>void }) {
   const functions = NPC_FUNCTIONS.filter(fn=>fn.npcId===npc.id);
   if (!functions.length) return null;
   const fn = functions[0];
@@ -765,11 +796,15 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
   const [forgeTarget, setForgeTarget] = useState<string>("");
   const [shopItem, setShopItem] = useState<string|null>(null);
   const [restHours, setRestHours] = useState(1);
+  const [zoraPurchasePending, setZoraPurchasePending] = useState(false);
+  const zoraPurchasePendingRef = useRef(false);
   const availableTargets = game.inventory.filter(inv=>Boolean(getItem(inv.itemId).slot));
   const regionItems = regionalMarketItems(npc.region).filter(item => isMarketEligible(item));
-  const shopItems = fn.itemIds?.length ? fn.itemIds.map(id=>getItem(id)).filter(Boolean) : regionItems;
-  const forgeCraftables = ITEMS.filter(item => item.slot && (item.regions?.includes(npc.region) || item.setId?.startsWith(`${npc.region}_`)) && item.rarity === "Közönséges").slice(0,8);
+  const shopItems = (fn.itemIds?.length ? fn.itemIds.map(id=>getItem(id)).filter(Boolean) : regionItems).filter(item=>npc.id!=="zora" || (isMarketEligible(item) && itemAvailableInRegion(item,npc.region)));
+  const forgeCraftables = ITEMS.filter(item => item.slot && (item.regions?.includes(npc.region) || item.setId?.startsWith(npc.region + "_")) && item.rarity === "Közönséges").slice(0,8);
   const activeShop = shopItems.find(item=>item?.id===shopItem) ?? null;
+  const shopPrice = (item:ItemDefinition) => npc.id==="zora" ? marketPrice(item.basePrice,game.marketDemand[item.id]??0,game.relationships[npc.id]??0,game.equipment,npc.region,item.id) : item.basePrice;
+  const zoraPurchaseBlockReason = npc.id !== "zora" || !activeShop ? null : game.currentRegion!==npc.region ? "Nem a Régi Piacon tartózkodsz." : !npcRuntimePresent(npc,getWorldTime().hour,game.npcStates[npc.id]) ? "Zora jelenleg nincs a pultjánál." : game.inventory.length >= 80 ? "A táskád megtelt (80/80)." : game.gold < shopPrice(activeShop) ? "Nincs elég aranyad ehhez az árhoz." : null;
   const activeFood = shopItems.find(item=>item?.id===shopItem && itemCategory(item)==="consumable") ?? null;
   const selectedCraft = forgeTarget.startsWith("craft:") ? ITEMS.find(i=>i.id===forgeTarget.slice(6)) : null;
   const craftMaterials = selectedCraft ? craftRecipeForItem(selectedCraft, npc.region) : [];
@@ -780,7 +815,8 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
   return <section className="npc-unique-function-panel">
     <div className="npc-unique-function-head"><div><span>HELYI FUNKCIÓ</span><h3><b className="npc-function-icon">{icon}</b>{fn.title}</h3></div><small>{npc.role}</small></div>
     <p>{fn.description}</p>
-    <button className="npc-function-open" onClick={()=>setOpen(v=>!v)}>{open?"Bezárom":"Megnyitom"} · {openLabel}</button>
+    {npc.id==="zora"&&<div className="function-section-head"><div><span>KERESKEDŐI ELÉRHETŐSÉG</span><strong>{game.currentRegion!==npc.region?"Nem vagy a Régi Piacon":npcRuntimePresent(npc,getWorldTime().hour,game.npcStates[npc.id])?"Zora a pultjánál van":"Zora jelenleg nincs a pultjánál"}</strong></div><small>A kínálat a rögzített 25 katalógustételből áll. Darabszám-alapú raktárkészlet nincs nyilvántartva.</small></div>}
+    <div className="function-action-row"><button className="npc-function-open" onClick={()=>setOpen(v=>!v)}>{open?"Bezárom":"Megnyitom"} · {openLabel}</button>{npc.id==="zora"&&onSpeak&&<button className="outline-button" onClick={onSpeak}>Beszélgetek Zorával</button>}</div>
     {open&&<div className="npc-function-workbench">
       {fn.kind==="forge"&&<>
         <div className="function-section-head"><div><span>MŰHELY</span><strong>Mit szeretnél készíteni?</strong></div><small>Válassz az ikonok közül.</small></div>
@@ -792,8 +828,19 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
       </>}
       {["trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket"].includes(fn.kind)&&<>
         <div className="function-section-head"><div><span>HELYI KÉSZLET</span><strong>Válassz tárgyat</strong></div><small>{REGIONAL_MARKET_NAMES[npc.region]}</small></div>
-        <div className="function-item-grid">{shopItems.map(item=><button key={item.id} className={`function-item-card ${shopItem===item.id?"selected":""}`} onClick={()=>setShopItem(item.id)}><span className="function-item-icon"><ItemArtwork itemId={item.id} fallback={item.icon} /></span><b>{item.name}</b><small>{ITEM_CATEGORY_LABELS[itemCategory(item)] ?? itemCategory(item)} · {item.rarity}</small><strong>{Math.round(item.basePrice)} arany</strong></button>)}</div>
-        {activeShop&&<div className="function-item-detail"><div className="function-item-icon big"><ItemArtwork itemId={activeShop.id} fallback={activeShop.icon} /></div><div><span>{ITEM_CATEGORY_LABELS[itemCategory(activeShop)] ?? itemCategory(activeShop)} · {activeShop.rarity}</span><h4>{activeShop.name}</h4><p>{activeShop.description}</p><small>{safeItemSourceLabel(activeShop)}</small></div><button className="gold-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id,`buy:${activeShop.id}`);notify(r.message)}}>Megveszem · {Math.round(activeShop.basePrice)} arany</button></div>}
+        <div className="function-item-grid">{shopItems.map(item=><button key={item.id} className={`function-item-card ${shopItem===item.id?"selected":""}`} onClick={()=>setShopItem(item.id)}><span className="function-item-icon"><ItemArtwork itemId={item.id} fallback={item.icon} /></span><b>{item.name}</b><small>{ITEM_CATEGORY_LABELS[itemCategory(item)] ?? itemCategory(item)} · {item.rarity}</small><strong>{Math.round(shopPrice(item))} arany</strong>{npc.id==="zora"&&<small>Piaci kereslet: {game.marketDemand[item.id]??0}</small>}</button>)}</div>
+        {activeShop&&<div className="function-item-detail"><div className="function-item-icon big"><ItemArtwork itemId={activeShop.id} fallback={activeShop.icon} /></div><div><span>{ITEM_CATEGORY_LABELS[itemCategory(activeShop)] ?? itemCategory(activeShop)} · {activeShop.rarity}</span><h4>{activeShop.name}</h4><p>{activeShop.description}</p><small>{safeItemSourceLabel(activeShop)}{npc.id==="zora"?" · Piaci kereslet: "+(game.marketDemand[activeShop.id]??0)+" · Készlet: katalógusban szerepel, darabszám nem követett":""}</small></div><button className="gold-button" disabled={Boolean(zoraPurchaseBlockReason)||zoraPurchasePending} onClick={()=>{
+          if(npc.id!=="zora"){const r=game.useNpcFunction(npc.id,fn.id,`buy:${activeShop.id}`);notify(r.message);return;}
+          if(zoraPurchasePendingRef.current)return;
+          const action=getZoraPurchaseAction(activeShop.id,Math.round(shopPrice(activeShop)));
+          if(!action){notify("A vásárlási műveletazonosítót nem sikerült biztonságosan menteni.");return;}
+          zoraPurchasePendingRef.current=true;setZoraPurchasePending(true);
+          try{
+            const r=game.useNpcFunction(npc.id,fn.id,`buy:${activeShop.id}`,action.actionId,action.price);
+            notify(r.message);
+            if(r.success)clearZoraPurchaseActionId(activeShop.id,action.actionId);
+          }finally{zoraPurchasePendingRef.current=false;setZoraPurchasePending(false);}
+        }}>{zoraPurchaseBlockReason ?? (zoraPurchasePending?"Vásárlás folyamatban…":`Megveszem · ${Math.round(shopPrice(activeShop))} arany`)}</button></div>}
       </>}
       {fn.kind==="alchemy"&&<>
         <div className="function-section-head"><div><span>ALKÍMIAI MŰHELY</span><strong>Válassz főzetet vagy alapanyagot</strong></div><small>Az időleges hatások nem halmozhatók.</small></div>
@@ -858,7 +905,7 @@ function NpcLocalModal({ game, npcId, notify, onClose }: { game: GameState; npcI
         <section><span>ITT TALÁLOD</span><h3>{npc.location ?? district?.name ?? regionName(npc.region)}</h3><p>{npc.routine ?? "A város ritmusával együtt változik."}</p><div className="npc-local-meta"><div><small>SZOLGÁLTATÁS</small><b>{npc.service ?? "Történeti kapcsolat"}</b></div><div><small>NEGYED</small><b>{district?.name ?? regionName(npc.region)}</b></div></div></section>
         <section><span>KI EZ AZ EMBER?</span><h3>{profile?.history ?? "A város része, és a város emlékszik rá."}</h3><p>{profile?.motivation ?? "Saját céljai vannak, amelyek a játékos döntéseitől függetlenül is mozgatják."}</p>{profile && <div className="npc-local-events"><small>TITOK</small><div>{profile.secret}</div></div>}</section>
       </div>
-      <NpcFunctionPanel game={game} npc={npc} notify={notify}/>
+      <NpcFunctionPanel game={game} npc={npc} notify={notify} onSpeak={()=>setShowDialogue(true)}/>
       <footer className="npc-local-actions"><button className="gold-button" onClick={() => { if (game.currentRegion !== npc.region) { notify(`Jelenleg nem tudsz interakcióba lépni vele, mert nem a(z) ${regionName(npc.region)} helyszínén tartózkodsz.`); return; } if (!present) { notify(`${displayName} jelenleg más dolgaival foglalkozik. Most nem tudsz vele interakcióba lépni.`); return; } game.interactNpc(npc.id); setShowDialogue(true); notify(`${displayName} észrevett téged.`); }}>Megszólítom</button><button className={`outline-button ${showQuests?"active":""}`} onClick={()=>setShowQuests(v=>!v)}>Küldetések {npcQuests.length?`· ${npcQuests.length}`:""}</button><button className="outline-button" onClick={onClose}>Vissza a negyedhez</button></footer>
       {showDialogue && <DialogueOverlay game={game} npc={npc} present={present} notify={notify} onClose={()=>setShowDialogue(false)} />}
       {showQuests && <section className="npc-local-quests"><div className="npc-local-quests-head"><div><span>AZ EMBERHEZ TARTOZÓ FŐ QUEST</span><h3>Miért pont ő keres meg?</h3></div><small>{present?"Az interakció itt történik":"Jelenleg nincs itt, a küldetés nem folytatható"}</small></div>{npcQuests.map(q=>{const state=questState(game,q); return <article key={q.id} className={`npc-quest-block ${state}`}><div><div className="quest-meta"><span>FŐTÖRTÉNET · {regionName(q.region)}</span><span>{state==="completed"?"KÉSZ":state==="active"?"AKTÍV":state==="open"?"NYITVA":"ZÁRVA"}</span></div><h4>{q.title}</h4><p>{q.story}</p><small>Cél: {q.objective}</small>{q.audit&&<div className="quest-audit-link"><span>✦ KAPCSOLÓDÓ NPC-FUNKCIÓ</span><strong>{q.audit.functionHooks[0]?.label}</strong><small>{q.audit.playerExperience}</small>{q.audit.itemHooks.length>0&&<em>Tárgyi kapcsolat: {q.audit.itemHooks.map(h=>getItem(h.itemId).name).join(", ")}</em>}</div>}{state==="locked"&&<div className="main-quest-lock">🔒 {questLockReason(game,q)}</div>}{state==="open"&&<button className="gold-button" disabled={!present} onClick={()=>startQuestHere(q)}>{present?"Felveszem ezt a küldetést":"Most nincs itt"}</button>}{state==="active"&&<>{q.requirements&&q.requirements.length>0&&<div className="quest-real-objective"><span>VALÓDI CÉL</span><strong>{q.objective}</strong><div className="quest-requirements">{q.requirements.map((r,i)=><small key={`${q.id}-req-${i}`} className={(!r.itemId || questItemCount(game,r.itemId)>=(r.count??1))?"met":"missing"}>{questRequirementLabel(game,r)}</small>)}</div><p>{q.dramaturgy?.hook}</p></div>}<div className="npc-choice-list">{q.choices.map(c=>{const current=effectiveNpcStats[c.stat];const label=STAT_DEFINITIONS.find(s=>s.id===c.stat)?.label??c.stat;const ready=(q.requirements??[]).every(r=>questRequirementSatisfied(game,r));return <button key={c.id} className={`choice-button ${!ready?"blocked":""}`} onClick={()=>resolveHere(q,c)} disabled={!present || !ready}><span><strong>{c.label}</strong><small>{c.text}</small></span><em className={current>=c.requirement?"pass":"fail"}>{label} {current}/{c.requirement}</em></button>})}</div>{(q.requirements??[]).some(r=>!questRequirementSatisfied(game,r))&&<div className="quest-locked-resolution">A történet következő döntése még nem nyílik meg. Előbb teljesítsd a valódi célt, majd hozd vissza a bizonyítékot vagy anyagot {displayName}-nak.</div>}</>}{state==="completed"&&<div className="main-quest-complete-note">✓ {q.consequence}</div>}</div></article>})}</section>}
@@ -875,8 +922,10 @@ function DialogueOverlay({ game, npc, present, notify, onClose }: { game: GameSt
   const context = buildNarrativeContext({ region: game.currentRegion, playerIdentity: game.identity, relationshipFacets: game.relationshipFacets, memories: game.worldMemories, npcStates: game.npcStates, questStatus: game.questStatus, activeQuestId: game.trackedQuestId, worldHour: wt.hour, eyeSignals: game.gmMessages.slice(0,6).map(m=>({title:m.title,body:m.body,tone:m.tone})) });
   const topics = getAvailableDialogueTopics(context, npc.id, Date.now());
   const chosen = topics.find(t=>t.id===selected) ?? topics[0];
+  const zoraProfile = npc.id==="zora" ? NPC_STORIES.zora : undefined;
+  const dialogueText = npc.id!=="zora" ? chosen?.reason : chosen?.kind==="introduction" || chosen?.kind==="backstory" ? zoraProfile?.history : chosen?.kind==="function" ? npc.service ?? npc.short : chosen?.kind==="motivation" ? zoraProfile?.motivation : chosen?.kind==="secret" ? zoraProfile?.secret : chosen?.reason;
   const display = npc.id === "garran" ? "Borin Vasmarok" : npc.name;
-  return <div className="dialogue-backdrop" role="dialog" aria-modal="true" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}><article className="dialogue-modal"><button className="npc-local-close" onClick={onClose}>×</button><div className="dialogue-head"><SafeArtImage src={npcAvatar(npc)} alt={npc.name} /><div><span>HELYI BESZÉLGETÉS</span><h2>{display}</h2><p>{present?"Most van időtök egymásra.":"Most nincs itt."}</p></div></div><div className="dialogue-topics">{topics.length===0?<div className="side-quest-empty"><strong>Most nincs új téma.</strong><p>A kapcsolatnak és a történetnek még van ideje érni.</p></div>:topics.map(t=><button key={t.id} className={selected===t.id?"selected":""} disabled={!present} onClick={()=>setSelected(t.id)}><span>{t.kind.replaceAll("_"," ")}</span><b>{t.label}</b><small>{t.reason}</small></button>)}</div>{chosen && present && <div className="dialogue-response"><span>{chosen.kind.toUpperCase()}</span><p>{chosen.reason}</p><button className="gold-button" onClick={()=>{const res=game.speakNpc(npc.id,chosen.id);notify(res.message);setSelected(null);}}>Beszélgetek erről</button></div>}<div className="dialogue-footer"><small>A párbeszéd nem chatbot: a világban szerzett emlékeid, a kapcsolatotok és az NPC jelenlegi állapota határozza meg, mi nyílhat meg.</small></div></article></div>;
+  return <div className="dialogue-backdrop" role="dialog" aria-modal="true" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}><article className="dialogue-modal"><button className="npc-local-close" onClick={onClose}>×</button><div className="dialogue-head"><SafeArtImage src={npcAvatar(npc)} alt={npc.name} /><div><span>HELYI BESZÉLGETÉS</span><h2>{display}</h2><p>{present?"Most van időtök egymásra.":"Most nincs itt."}</p></div></div><div className="dialogue-topics">{topics.length===0?<div className="side-quest-empty"><strong>Most nincs új téma.</strong><p>A kapcsolatnak és a történetnek még van ideje érni.</p></div>:topics.map(t=><button key={t.id} className={selected===t.id?"selected":""} disabled={!present} onClick={()=>setSelected(t.id)}><span>{t.kind.replaceAll("_"," ")}</span><b>{t.label}</b><small>{t.reason}</small></button>)}</div>{chosen && present && <div className="dialogue-response"><span>{chosen.kind.toUpperCase()}</span><p>{dialogueText}</p><button className="gold-button" onClick={()=>{const res=game.speakNpc(npc.id,chosen.id);notify(res.message);setSelected(null);}}>Beszélgetek erről</button></div>}<div className="dialogue-footer"><small>A párbeszéd nem chatbot: a világban szerzett emlékeid, a kapcsolatotok és az NPC jelenlegi állapota határozza meg, mi nyílhat meg.</small></div></article></div>;
 }
 
 function npcBackstoryKnowledge(facets: { trust:number; respect:number; affection:number; fear:number; debt:number; suspicion:number } | null) {
