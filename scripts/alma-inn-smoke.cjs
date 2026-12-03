@@ -244,7 +244,7 @@ try {
     assertState(rationsPurchase.nextState, { gold: 88, health: 50, inventoryCount: 80 }, "M rations purchase does not heal");
 
     const storeSource = fs.readFileSync(path.join(root, "src/lib/store.ts"), "utf8");
-    const innStoreSource = storeSource.slice(storeSource.indexOf("if (isInn) {"), storeSource.indexOf("    let result={success:false,message:\\"Ezt a funkciót"));
+    const innStoreSource = storeSource.slice(storeSource.indexOf("if (isInn) {"), storeSource.indexOf("    let result={success:false,message:"));
     assert.match(innStoreSource, /allowedItemIds: activeFunction\.itemIds \?\? \[\]/);
     assert.match(innStoreSource, /restPrice: activeFunction\.cost \?\? 60/);
     assert.match(innStoreSource, /inventoryLimit: 80/);
