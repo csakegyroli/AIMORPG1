@@ -8,7 +8,7 @@ const { chromium } = require("playwright");
 
 const root = process.cwd();
 const port = Number(process.env.CLOCK_E2E_PORT || 3231);
-const baseUrl = \`http://127.0.0.1:\${port}\`;
+const baseUrl = `http://127.0.0.1:${port}`;
 const anchorUtcMs = Date.UTC(2026, 7, 13, 0, 0, 0);
 let server;
 let browser;
