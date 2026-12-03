@@ -30,6 +30,10 @@ jobs:
         run: npm run test:eldra
       - name: Direct Eldra Store runtime smoke
         run: node scripts/eldra-runtime-smoke.cjs
+      - name: Siven expedition runtime
+        run: npm run test:siven
+      - name: Direct Siven expedition runtime
+        run: node scripts/siven-expedition-runtime.cjs
       - name: Existing project smoke tests
         run: npm test
       - name: Install Chromium browser test runner
@@ -43,6 +47,12 @@ jobs:
         env:
           NODE_PATH: /tmp/eldra-playwright/node_modules
         run: node scripts/eldra-ui-e2e.cjs
+      - name: Siven player-facing Chromium E2E
+        if: success()
+        timeout-minutes: 8
+        env:
+          NODE_PATH: /tmp/eldra-playwright/node_modules
+        run: node scripts/siven-expedition-ui-e2e.cjs
       - name: TypeScript validation
         if: always()
         run: npm run lint
