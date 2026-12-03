@@ -1,0 +1,51 @@
+name: AIMORPG Phase 2 CI
+
+on:
+  push:
+    branches:
+      - "**/phase-2-*"
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Test, lint, and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        id: install
+        run: npm ci
+
+      - name: Run Alma inn smoke test directly
+        if: ${{ always() && steps.install.outcome == 'success' }}
+        run: node scripts/alma-inn-smoke.cjs
+
+      - name: Run test suite (includes Alma inn smoke test)
+        if: ${{ always() && steps.install.outcome == 'success' }}
+        run: npm test
+
+      - name: Type-check
+        if: ${{ always() && steps.install.outcome == 'success' }}
+        run: npm run lint
+
+      - name: Production build
+        if: ${{ always() && steps.install.outcome == 'success' }}
+        run: npm run build
