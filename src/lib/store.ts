@@ -71,7 +71,7 @@ function freshState() {
 
 export type GameData = ReturnType<typeof freshState>;
 export type GameState = GameData & {
-  consumeItem: (instanceId: string) => { success: boolean; message: string }; rest: () => { success: boolean; message: string }; takeDamage: (amount: number, reason?: string) => { success: boolean; message: string }; useNpcFunction: (npcId: NpcId, functionId: string, targetId?: string, actionId?: string) => { success: boolean; message: string };
+  consumeItem: (instanceId: string) => { success: boolean; message: string }; rest: () => { success: boolean; message: string }; takeDamage: (amount: number, reason?: string) => { success: boolean; message: string }; useNpcFunction: (npcId: NpcId, functionId: string, targetId?: string, actionId?: string, expectedPrice?: number) => { success: boolean; message: string };
   setName: (name: string) => void; setAvatar: (avatarId: AvatarId) => void; improveStat: (stat: keyof Stats) => void; travel: (region: RegionId) => void;
   startQuest: (questId: QuestId) => void; setMainQuestFollowing: (following: boolean) => void; followQuestChapter: (chapter: number | null) => void; trackQuest: (questId: QuestId | null) => void; trackSideQuest: (sideQuestId: string | null) => void; resolveQuest: (questId: QuestId, choice: QuestChoice) => { success: boolean; message: string };
   equip: (instanceId: string, slot: EquipmentSlot) => void; unequip: (slot: EquipmentSlot) => void;
@@ -568,27 +568,34 @@ export function useGameStore(): GameState {
   }, [data]);
   const buyListing = useCallback((itemId: ItemId, goldPrice: number, diamondPrice = 0) => { let result={success:false,message:"Nincs elég fizetőeszközöd."}; setData(s=>{ if(!Number.isInteger(goldPrice) || goldPrice<1 || goldPrice>1000000 || !Number.isInteger(diamondPrice) || diamondPrice<0 || diamondPrice>100){result={success:false,message:"Érvénytelen piactéri ajánlat."};return s;} if(s.inventory.length>=80){result={success:false,message:"A táskád megtelt (80/80)."};return s;} if(s.gold<goldPrice || s.diamonds<diamondPrice){ result={success:false,message: diamondPrice ? `Ehhez ${goldPrice} arany és ${diamondPrice} 💎 szükséges.` : "Nincs elég aranyad."}; return s; } const item=getItem(itemId); if(!isMarketEligible(item)){result={success:false,message:"Ez a tárgy nem kerülhet játékospiaci forgalomba."}; return s;} result={success:true,message:`Megvetted ${item.name} tárgyat a játékospiacon.`}; return {...s,gold:s.gold-goldPrice,diamonds:s.diamonds-diamondPrice,inventory:[...s.inventory,makeInventoryItem(itemId)],reputationParts:{...s.reputationParts,economic:s.reputationParts.economic+1},journal:[entry("market","Játékospiaci vásárlás",`${item.name} — ${goldPrice} arany${diamondPrice?` + ${diamondPrice} gyémánt`:""}.`),...s.journal].slice(0,60),gmMessages:[gm("A Szem észrevette a cserét",`Egy játékospiaci tranzakció új tárgyat hozott a készletedbe: ${item.name}.`,"world"),...s.gmMessages].slice(0,20)}; }); return result; }, []);
   const sell = useCallback((instanceId: string) => { let result={success:false,message:"Ez a tárgy már nincs a táskádban."}; setData(s=>{const owned=s.inventory.find(x=>x.instanceId===instanceId);if(!owned)return s;const item=getItem(owned.itemId); if(!isSellable(item)){result={success:false,message:`${item.name} nem értékesíthető. A tárgy történeti, bizonyítéki vagy kötött státuszú.`}; return s;} const effective=getEffectiveStatsWithBuffs(s),price=sellingPrice(item.basePrice,effective.appraisal,s.equipment);result={success:true,message:`${item.name} elkelt.`};return {...s,gold:s.gold+price,inventory:s.inventory.filter(x=>x.instanceId!==instanceId),marketDemand:{...s.marketDemand,[item.id]:Math.max(-30,s.marketDemand[item.id]-3)},reputationParts:{...s.reputationParts,economic:s.reputationParts.economic+1},journal:[entry("market","Eladás",`${item.name} — ${price} arany.`),...s.journal].slice(0,60)};});return result;}, []);
-  const useNpcFunction = useCallback((npcId: NpcId, functionId: string, targetId?: string, actionId?: string) => {
-    // Zora purchases use a persistent action receipt. Preflight is deliberately
-    // completed before the guard is called, so rejected attempts never reserve IDs.
+  const useNpcFunction = useCallback((npcId: NpcId, functionId: string, targetId?: string, actionId?: string, expectedPrice?: number) => {
+    // Zora purchases use a persistent action receipt. The payload price is
+    // created once by the UI and reused with the action ID on every retry.
     if (npcId === "zora" && targetId?.startsWith("buy:")) {
       const npc = NPCS.find(n => n.id === npcId);
       const fn = NPC_FUNCTIONS.find(x => x.id === functionId && x.npcId === npcId);
       const selectedId = targetId.slice(4);
       const item = ITEMS.find(candidate => candidate.id === selectedId);
-      if (!npc || !fn || fn.kind !== "spiceTrade") return { success:false, message:"Ismeretlen kereskedői funkció." };
-      if (data.currentRegion !== npc.region) return { success:false, message:`Jelenleg nem tudsz interakcióba lépni vele, mert nem a(z) ${npc.region} helyszínén vagy.` };
-      if (!npcRuntimePresent(npc, getWorldTime().hour, data.npcStates[npc.id])) return { success:false, message:`${npc.name} jelenleg más dolgaival foglalkozik. Most nem tudod használni a funkcióját.` };
-      if (!fn.itemIds?.includes(selectedId as ItemId) || !item || !isMarketEligible(item) || !itemAvailableInRegion(item, npc.region)) {
-        return { success:false, message:"A kiválasztott áru nem érhető el Zora pultjánál." };
-      }
-      if (data.inventory.length >= 80) return { success:false, message:"A táskád megtelt (80/80)." };
-      const cost = marketPrice(item.basePrice, data.marketDemand[item.id] ?? 0, data.relationships[npc.id] ?? 0, data.equipment, npc.region, item.id);
-      if (data.gold < cost) return { success:false, message:`Ehhez ${cost} arany szükséges.` };
-
-      const fingerprint = JSON.stringify({ version:1, npcId, functionId, itemId:item.id, price:cost, region:npc.region });
+      const currentPrice = item
+        ? marketPrice(item.basePrice, data.marketDemand[item.id] ?? 0, data.relationships.zora ?? 0, data.equipment, "market", item.id)
+        : -1;
+      const payloadPrice = typeof expectedPrice === "number" && Number.isFinite(expectedPrice) ? expectedPrice : currentPrice;
+      const fingerprint = JSON.stringify({ version:1, npcId, functionId, itemId:selectedId, price:payloadPrice, region:npc?.region ?? "unknown" });
       let committedState: GameData | null = null;
       const guarded = zoraTransactionGuard.current!.execute(actionId ?? "", fingerprint, () => {
+        // Preflight lives inside execute: an existing receipt is returned before
+        // mutable state checks, while a failed preflight never creates a receipt.
+        if (!npc || !fn || fn.kind !== "spiceTrade") return { success:false, message:"Ismeretlen kereskedői funkció." };
+        if (data.currentRegion !== npc.region) return { success:false, message:`Jelenleg nem tudsz interakcióba lépni vele, mert nem a(z) ${npc.region} helyszínén vagy.` };
+        if (!npcRuntimePresent(npc, getWorldTime().hour, data.npcStates[npc.id])) return { success:false, message:`${npc.name} jelenleg más dolgaival foglalkozik. Most nem tudod használni a funkcióját.` };
+        if (!fn.itemIds?.includes(selectedId as ItemId) || !item || !isMarketEligible(item) || !itemAvailableInRegion(item, npc.region)) {
+          return { success:false, message:"A kiválasztott áru nem érhető el Zora pultjánál." };
+        }
+        if (data.inventory.length >= 80) return { success:false, message:"A táskád megtelt (80/80)." };
+        const cost = marketPrice(item.basePrice, data.marketDemand[item.id] ?? 0, data.relationships[npc.id] ?? 0, data.equipment, npc.region, item.id);
+        if (typeof expectedPrice === "number" && expectedPrice !== cost) return { success:false, message:"A piaci ár időközben megváltozott. Ellenőrizd az új árat, majd indíts új vásárlást." };
+        if (data.gold < cost) return { success:false, message:`Ehhez ${cost} arany szükséges.` };
+
         let next: GameData = {
           ...data,
           gold: data.gold - cost,
