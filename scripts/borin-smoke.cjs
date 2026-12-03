@@ -122,6 +122,7 @@ try {
   assert.match(store, /remaining\.length\+outputCount>80/);
   assert.match(store, /inv\.length\+1>80/);
   assert.match(store, /craftRecipeForItem\(crafted, npc\.region\)/);
+  assert.match(store, /Felhasznált alapanyagok/);
 
   assert.match(gameClient, /const forgeCraftables = npc\.id === "garran"/, "expanded catalogue must be scoped to Borin");
   assert.match(gameClient, /forge-recipe-materials/);
@@ -129,6 +130,7 @@ try {
   assert.match(gameClient, /forge-operation-result/);
   assert.match(gameClient, /operationConfirmed/);
   assert.match(gameClient, /craftOutputFits/, "craft capacity must account for consumed recipe materials");
+  assert.match(gameClient, /expectedSize<=80/, "dismantle preview must check the actual resulting bag size");
   assert.match(gameClient, /npc\.id==="garran" \? \(availableTargets\.length>0/, "full dismantle list must be scoped to Borin");
   assert.match(gameClient, /availableTargets\.slice\(0,10\)/, "other forge NPCs retain the existing dismantle list behavior");
   assert.match(itemSystem, /export function isForgeProtectedItem/);
