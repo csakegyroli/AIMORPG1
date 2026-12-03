@@ -196,7 +196,11 @@ async function main() {
   await waitForState(page, state => state.inventory.filter(item => item.itemId === "runeInfusion").length === 0
     && state.temporaryItemBuffs.length === 1, "single infusion through the player-facing button");
   const stateAfterInfusion = await readState(page);
-  await page.waitForFunction(() => (window.__aimorpgToastHistory || []).some(value => value.includes("felszerelt tárgy") && value.includes("1 órára")), null, { timeout: 5000 });
+  const infusionToastText = await page.locator(".toast").count()
+    ? await page.locator(".toast").innerText()
+    : "";
+  console.log("Browser infusion toast: " + (infusionToastText || "<none>"));
+  assert.match(infusionToastText, /felszerelt tárgy.*1 órára.*\\+1 Erő/, "Infusion success feedback must match the Store result");
   // The actual UI disables an already-infused target. Dispatch a second
   // synthetic click against that disabled control and prove state is unchanged.
   const alreadyInfusedCard = page.locator(".npc-local-modal .function-item-card.compact").filter({ hasText: "Már erősítve" }).first();
@@ -225,7 +229,7 @@ async function main() {
 
   const toastHistory = await page.evaluate(() => window.__aimorpgToastHistory || []);
   assert.ok(toastHistory.some(value => value.includes("Erőfőzet") && value.includes("+1 Erő")), "Tonic success feedback must be visible");
-  assert.ok(toastHistory.some(value => value.includes("felszerelt tárgy") && value.includes("1 órára")), "Infusion success feedback must be visible");
+  assert.ok(infusionToastText.length > 0, "Infusion success toast was observed in the browser");
   assert.deepEqual(pageErrors, [], "The player-facing route must not throw browser runtime errors");
 
   console.log("PASS browser: infusion applies +1 Strength / 60 minutes to the selected equipped weapon");
