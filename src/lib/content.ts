@@ -278,7 +278,7 @@ export const LENA_DOCUMENT_SOURCES: import("./types").LenaDocumentSource[] = [
   { documentId: "lena-doc-match-ledger", itemId: "matchLedger", issuer: null, sourceReference: "authored-item:matchLedger", issueData: null, sealIdentifier: null, rovanCaseEligible: false },
   { documentId: "lena-doc-sealed-ledger", itemId: "sealedLedger", issuer: null, sourceReference: "authored-item:sealedLedger", issueData: null, sealIdentifier: null, rovanCaseEligible: false },
   { documentId: "lena-doc-guild-permit", itemId: "guildPermit", issuer: null, sourceReference: "authored-item:guildPermit", issueData: null, sealIdentifier: null, rovanCaseEligible: false },
-  { documentId: "lena-doc-black-ledger-fragment", itemId: "blackCoinLedgerFragment", issuer: null, sourceReference: "authored-item:blackCoinLedgerFragment", issueData: null, sealIdentifier: "fekete szegélyű jel", rovanCaseEligible: false },
+  { documentId: "lena-doc-black-ledger-fragment", itemId: "blackCoinLedgerFragment", issuer: null, sourceReference: "authored-item:blackCoinLedgerFragment", issueData: null, sealIdentifier: null, rovanCaseEligible: false },
   { documentId: "lena-doc-promissory-note", itemId: "promissoryNote", issuer: null, sourceReference: "authored-item:promissoryNote", issueData: null, sealIdentifier: null, rovanCaseEligible: false },
   { documentId: "lena-doc-patron-invitation", itemId: "patronInvitation", issuer: null, sourceReference: "authored-item:patronInvitation", issueData: null, sealIdentifier: null, rovanCaseEligible: false },
   { documentId: "lena-doc-debt-marker", itemId: "debtMarker", issuer: null, sourceReference: "authored-item:debtMarker", issueData: null, sealIdentifier: null, rovanCaseEligible: false },
