@@ -252,3 +252,21 @@ A jelenlegi Alma branch shared architecture fájlja még nem tartalmazza a §16-
 - A két main-only dokumentumcommit még nincs integrálva.
 
 PR #11 marad Open / Draft / Unmerged. Damar implementációja nem indult el; Alma végső elfogadása továbbra is tulajdonosi döntés.
+
+
+### Kiegészítő önálló Alma smoke futás — 2026-12-03
+
+A workflow-t kiegészítettem egy külön, a teljes tesztparancs előtti lépéssel, amely önállóan futtatja a kért parancsot:
+
+`node scripts/alma-inn-smoke.cjs`
+
+- Workflow-módosítás commit: [`e444eadbee4d4bac4e5ddb9d50eb7965074d2176`](https://github.com/csakegyroli/AIMORPG1/commit/e444eadbee4d4bac4e5ddb9d50eb7965074d2176)
+- GitHub Actions push run #15: [47074403612](https://github.com/csakegyroli/AIMORPG1/actions/runs/47074403612)
+- Hosted Node/npm: `v22.23.5` / `10.9.9`
+- `npm ci`: PASS
+- `node scripts/alma-inn-smoke.cjs`: PASS — A–P valamennyi Alma tesztcsoport sikeres
+- `npm test`: PASS — az Alma smoke után a core gameplay/content, password hashing, visual assets és visual UI smoke is PASS
+- `npm run lint`: FAIL — a korábban felsorolt 8 GameClient TS7053/TS7006 hiba
+- `npm run build`: FAIL — Next optimized compilation PASS, majd ugyanazon GameClient TypeScript hibák miatt exit 1
+
+Ez a futás a kért Alma parancsot külön, közvetlenül a repository teljes checkoutján hajtotta végre; nem csak az `npm test` belső részeként.
