@@ -157,7 +157,7 @@ try {
   assert.ok(zoraUiSource.includes("Beszélgetek Zorával") && zoraUiSource.includes("dialogueText"), "The merchant panel must link to Zora's authored narrative dialogue.");
   assert.ok(zoraUiSource.includes('zoraProfile?.history') && zoraUiSource.includes('zoraProfile?.motivation') && zoraUiSource.includes('zoraProfile?.secret'), "Zora's authored history, motivation, and secret must be used by dialogue topics.");
   assert.ok(zoraUiSource.includes("Készlet: katalógusban szerepel, darabszám nem követett"), "The UI must not invent a numeric stock count.");
-  assert.ok(zoraUiSource.includes("disabled={Boolean(zoraPurchaseBlockReason)}"), "Zora's purchase button must be disabled when the player cannot complete the purchase.");
+  assert.match(zoraUiSource, /disabled=\{Boolean\(zoraPurchaseBlockReason\)\}\|\|zoraPurchasePending/, "Zora's purchase button must be disabled for failed preflight and pending submits.");
 
   assert.ok(content.ITEMS.length >= 180, `The v2 item expansion should have at least 180 items, found ${content.ITEMS.length}.`);
   assert.ok(content.ITEMS.some(item => item.id === "firstWitnessLens"), "The Eye relic must be available as authored content.");
