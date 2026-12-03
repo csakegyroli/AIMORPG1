@@ -294,7 +294,7 @@ Store-runtime coverage includes tonic ownership, consumption, instance removal, 
 
 ## 9. UI / Browser Validation
 
-<badge color="success">Chromium E2E: PASS</badge>
+**Chromium E2E: PASS**
 
 Actual headless Chromium execution via Playwright `1.57.0` completed the full player-facing flow.
 
