@@ -52,6 +52,16 @@ const aiSecond = playHavelCard(aiResponseState, "iron-1");
 assert.equal(aiFirst.history[0].havelCard.id, aiSecond.history[0].havelCard.id, "AI response is deterministic");
 assert.equal(aiFirst.history[0].havelCard.suit, "iron", "AI follows lead suit when able");
 
+const aiLeadBase = {
+  ...practice, phase: "trickComplete", mode: "practice", trickNumber: 3, trumpSuit: "shadow", leader: "havel",
+  playerTricks: 2, havelTricks: 0, playerHand: [card("blood",1)], havelHand: [card("iron",1),card("blood",5),card("shadow",2)],
+  currentTrick: null,
+};
+const practiceLead = advanceHavelTrick(aiLeadBase);
+const competitionLead = advanceHavelTrick({ ...aiLeadBase, mode: "competition" });
+assert.equal(practiceLead.currentTrick.havelCard.id, "iron-1", "practice AI spends a low card when behind");
+assert.equal(competitionLead.currentTrick.havelCard.id, "blood-5", "competition AI uses score context and escalates on the final turn");
+
 function playWholeMatch(mode, initial) {
   let state = initial ?? startHavelCardGame(mode);
   let guard = 0;
@@ -65,7 +75,9 @@ function playWholeMatch(mode, initial) {
       assert.equal(playHavelCard(next, selected.id), next, "duplicate card action is state-neutral");
       state = next;
     } else if (state.phase === "trickComplete") {
+      const expectedLeader = state.leader;
       state = advanceHavelTrick(state);
+      assert.equal(state.currentTrick.leader, expectedLeader, "trick winner leads the next round");
     } else {
       throw new Error("Unexpected phase: " + state.phase);
     }
