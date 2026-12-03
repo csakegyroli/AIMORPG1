@@ -31,7 +31,7 @@ assert.match(registration, /return s;/, "Duplicate registration must be state-ne
 assert.match(registration, /evidence:player-held/, "Lead must identify player-held evidence");
 assert.doesNotMatch(registration, /next\.gold\s*:|next\.inventory\s*:/, "Registering a lead must not invent costs or consume evidence");
 
-assert.match(feedback, /topicsSeen\.includes/, "Feedback requires an actually discovered independent source");
+assert.match(feedback, /hasRevealedNpcSecret/, "Feedback requires the shared legitimate-source predicate");
 assert.match(feedback, /source-feedback/, "Source privacy decision must be idempotent");
 assert.match(feedback, /trust: protect \? 1 : -1/, "Miri trust delta must match the authored +1/-1 rule");
 assert.match(feedback, /return s;/, "Repeated feedback must not change state again");
@@ -39,6 +39,7 @@ assert.match(feedback, /return s;/, "Repeated feedback must not change state aga
 assert.match(ui, /miriLeadRegistered/, "UI must reflect registered lead state");
 assert.match(ui, /miriLeadQuality = Number\(veraSourceKnown\) \+ Number\(cadorSourceKnown\)/, "Quality must derive from the two matching independent sources");
 assert.match(ui, /getAvailableDialogueTopics\(miriNetworkContext, source\.id/, "Source discovery must use existing dialogue availability rules");
+assert.match(ui, /hasRevealedNpcSecret\(game, source\.id\)/, "UI quality must require persisted dialogue reveal evidence");
 assert.match(ui, /game\.speakNpc\(source\.id/, "Cross-check must use existing NPC dialogue runtime");
 assert.match(ui, /NPC_STORIES\[source\.id\]\?\.secret/, "Displayed source facts must come from authored NPC story data");
 assert.match(ui, /Rovan: külön őrségi szál, nem megerősítő forrás/, "Rovan must not be misrepresented as confirming the coin lead");
@@ -48,5 +49,12 @@ assert.match(ui, /feedback:disclose/);
 assert.match(ui, /10\/20\/30 aranyas árak csak javaslatként/, "Unapproved proposed prices must not be charged");
 assert.match(ui, /nincs külön forrással megjelölt általános pletyka-adatkészlet/, "Missing rumor data must be stated rather than invented");
 assert.doesNotMatch(types, /MiriLead|MiriEvidence|SourceReliabilityState/, "No parallel shared data model may be added");
+
+
+assert.match(store, /export function hasRevealedNpcSecret/, "The shared source-reveal predicate must exist");
+assert.match(store, /export function speakNpcState/, "The actual speakNpc transition must be testable");
+assert.match(store, /memory\.tags\.includes\("dialogue"\)[\s\S]*memory\.tags\.includes\("secret"\)/, "A real dialogue secret memory must accompany the seen topic");
+assert.ok(content.includes("Egy fekete szegélyű érmét már évekkel korábban látott"), "Vera source must remain authored");
+assert.ok(content.includes("Egy régi könyvben már megtalálta ugyanazt a mintát"), "Cador source must remain authored");
 
 console.log("Miri second-wave smoke checks passed: evidence registration, idempotency, 0-2 source quality, existing dialogue cross-checks, Rovan separation, source privacy and no shared schema.");
