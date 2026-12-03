@@ -783,8 +783,9 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
     const transactionId = forgeTransactionId.current || ("borin-forge-" + npc.id + "-" + Date.now() + "-" + Math.random().toString(36).slice(2,10));
     forgeTransactionId.current = transactionId;
     const result = game.useNpcFunction(npc.id, fn.id, forgeTarget, transactionId);
-    if (!result.success) { setForgeResult({success:false,message:result.message}); notify(result.message); return; }
-    setForgeResult(null);
+    if (npc.id !== "garran") { notify(result.message); if (result.success) setForgeTarget(""); return; }
+    if (!result.success) { setForgeResult({success:false,message:result.message}); notify(result.message); }
+    else setForgeResult(null);
     setPendingForgeAction({kind:isCraft ? "craft" : "dismantle",targetId:forgeTarget,beforeInventory:game.inventory,requirements,outputItemId:selectedItemId,message:result.message});
   };
   useEffect(()=>{
