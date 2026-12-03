@@ -11,7 +11,7 @@ const registrySource = fs.readFileSync(path.join(root, "src/lib/documentRegistry
 const compiled = ts.transpileModule(registrySource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 const item = (id, origin) => ({ id, name: id, origin });
 const sources = [
- {documentId:"fixture-valid",itemId:"royalArchiveCopy",issuer:"Archive Office",sourceReference:"fixture-source",issueData:null,sealIdentifier:null,rovanCaseEligible:false},
+ {documentId:"fixture-valid",itemId:"royalArchiveCopy",issuer:"Archive Office",sourceReference:"fixture-source",issueData:null,sealIdentifier:null,rovanCaseEligible:true},
  {documentId:"fixture-no-issuer",itemId:"watchSeal",issuer:null,sourceReference:"fixture-source",issueData:null,sealIdentifier:null,rovanCaseEligible:false},
  {documentId:"fixture-no-source",itemId:"watchSeal",issuer:"Watch Office",sourceReference:null,issueData:null,sealIdentifier:null,rovanCaseEligible:false},
  {documentId:"fixture-sealed",itemId:"blackCoinLedgerFragment",issuer:"Ledger Office",sourceReference:"fixture-source",issueData:null,sealIdentifier:"black border mark",rovanCaseEligible:false},
