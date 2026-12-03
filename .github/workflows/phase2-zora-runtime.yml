@@ -1,0 +1,38 @@
+name: Old Market — Zora Runtime Validation
+
+on:
+  push:
+    branches:
+      - old-market/phase-2-zora
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zora-runtime-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  zora-validation:
+    name: Zora runtime, project tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run real Zora Store callback runtime smoke
+        run: npm run test:zora
+      - name: Run project smoke tests
+        run: npm test
+      - name: Run TypeScript lint
+        run: npm run lint
+      - name: Build application
+        run: npm run build
