@@ -52,7 +52,7 @@ function addActivityMemory(state: GameData, title: string, text: string, tag: st
 function freshState() {
   const equipment = { weapon: makeInventoryItem("militiaBlade"), shield: null, armor: makeInventoryItem("paddedArmor"), accessory: null, boots: makeInventoryItem("travelerBoots") } as Record<EquipmentSlot, InventoryItem | null>;
   return {
-    initialized: true, saveVersion: 7, documentRegistryState: createInitialDocumentRegistryState(), shipments: createInitialShipmentState(ITEMS.map(item => item.id)), name: "Kalandor", avatarId: "vagabond" as AvatarId, level: 12, xp: 280, gold: 12540, diamonds: 87, developmentPoints: 6,
+    initialized: true, saveVersion: 8, documentRegistryState: createInitialDocumentRegistryState(), shipments: createInitialShipmentState(ITEMS.map(item => item.id)), name: "Kalandor", avatarId: "vagabond" as AvatarId, level: 12, xp: 280, gold: 12540, diamonds: 87, developmentPoints: 6,
     currentRegion: "outskirts" as RegionId, mainQuestFollowing: false, followedChapter: null as number | null, trackedQuestId: null as QuestId | null, trackedSideQuestId: null as string | null, baseStats: { ...INITIAL_STATS },
     identity: createInitialPlayerIdentity(),
     narrativeState: createInitialNarrativeState(),
@@ -244,7 +244,7 @@ function loadInitial(): GameData {
 
     return {
       ...base,
-      saveVersion: 7,
+      saveVersion: 8,
       documentRegistryState: normalizeDocumentRegistryState(parsed.documentRegistryState),
       shipments: parsed.saveVersion === 6 || typeof parsed.saveVersion !== "number" || parsed.saveVersion < 7 ? createEmptyShipmentState() : normalizeShipmentState(parsed.shipments, ITEMS.map(item => item.id)),
       name,
@@ -366,7 +366,7 @@ export function useGameStore(): GameState {
       }
       const applied = applyShipmentLineAction(s.shipments, { shipmentId, lineId, action, quantity, transactionId, bucket, actor: "damar" }, ITEMS.map(item => item.id), Date.now());
       result = { success: applied.success, message: applied.message };
-      return applied.changed ? { ...s, saveVersion: 7, shipments: applied.state } : s;
+      return applied.changed ? { ...s, saveVersion: 8, shipments: applied.state } : s;
     });
     return result;
   }, []);
@@ -385,7 +385,7 @@ export function useGameStore(): GameState {
       ], ITEMS.map(item => item.id), Date.now());
       if (!shipment || s.shipments.shipments[id]) { result = { success: false, message: "Érvénytelen vagy már létező szállítmányazonosító." }; return s; }
       result = { success: true, message: `Létrejött a(z) ${id} átvételi szállítmány.` };
-      return { ...s, saveVersion: 7, shipments: { ...s.shipments, shipments: { ...s.shipments.shipments, [id]: shipment } } };
+      return { ...s, saveVersion: 8, shipments: { ...s.shipments, shipments: { ...s.shipments.shipments, [id]: shipment } } };
     });
     return result;
   }, []);
