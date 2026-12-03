@@ -34,7 +34,7 @@ async function waitForGame(page, predicate, label, timeout = 15000) {
 }
 async function setWorldHour(page, hour) {
   await page.evaluate(targetHour => {
-    const base = Date.UTC(2026, 7, 13, targetHour - 6, 0, 0);
+    const base = Date.UTC(2026, 7, 13, Math.floor(targetHour / 2), (targetHour % 2) * 30, 0);
     const performanceBase = performance.now();
     window.__havelTestBase = base;
     window.__havelPerformanceBase = performanceBase;
