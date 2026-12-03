@@ -409,8 +409,8 @@ function questRequirementSatisfied(game: GameState, req: any){
   if(req.itemId) return questItemCount(game,req.itemId) >= (req.count ?? 1);
   if(req.gold) return game.gold >= req.gold;
   if(req.reputation) return getReputation(game) >= req.reputation;
-  if(req.stat) return (questEffectiveStats(game)[req.stat] ?? 0) >= (req.statMin ?? 0);
-  if(req.npcId) return (game.relationships[req.npcId] ?? 0) >= (req.relationMin ?? 0);
+  if(req.stat) return (questEffectiveStats(game)[req.stat as keyof ReturnType<typeof questEffectiveStats>] ?? 0) >= (req.statMin ?? 0);
+  if(req.npcId) return (game.relationships[req.npcId as keyof GameState["relationships"]] ?? 0) >= (req.relationMin ?? 0);
   return true;
 }
 function questRequirementLabel(game: GameState, req: any){
@@ -418,7 +418,7 @@ function questRequirementLabel(game: GameState, req: any){
   if(req.gold) return `Arany ${game.gold}/${req.gold}`;
   if(req.reputation) return `Hírnév ${getReputation(game)}/${req.reputation}`;
   if(req.stat){ const effective=questEffectiveStats(game); return `${STAT_DEFINITIONS.find(s=>s.id===req.stat)?.label ?? req.stat} ${effective[req.stat] ?? 0}/${req.statMin ?? 0}`; }
-  if(req.npcId) return `${NPCS.find(n=>n.id===req.npcId)?.name ?? req.npcId} ${game.relationships[req.npcId] ?? 0}/${req.relationMin ?? 0}`;
+  if(req.npcId) return `${NPCS.find(n=>n.id===req.npcId)?.name ?? req.npcId} ${game.relationships[req.npcId as keyof GameState["relationships"]] ?? 0}/${req.relationMin ?? 0}`;
   return req.label;
 }
 
@@ -655,7 +655,7 @@ function LivingRegionWorld({ region, game, now, notify, setSelectedNpc, setNpcOv
   const time=getWorldTime(now);
   const districts=REGION_DISTRICTS.filter(d=>d.region===region);
   const district=districts.find(d=>d.id===selectedDistrict)??null;
-  const cfg=region==="palace"?{
+  const cfg: { name:string; eyebrow:string; title:string; intro:string; question:string; rhythm:string; art:string; live:string; note:string; places:Record<string,string[]>; rumors:Record<string,string[]> }=region==="palace"?{
     name:"KIRÁLYI PALOTA", eyebrow:"A HATALOM ÁRNYÉKA", title:"Négy udvar. Egy korona. Végtelen érdek.",
     intro:"A Belvárosból idáig már nem elég vagyonnal megérkezni. Meghívás, bizalom és olyan kapcsolatok kellenek, amelyeknek súlya van. A palota minden folyosója döntésekhez vezet — csak nem mindig a tiédhez.",
     question:"Ki irányít valójában, amikor a korona hallgat?", rhythm: time.hour<7?"Őrség és titkos jelentések":time.hour<12?"Audienciák és hivatalos ügyek":time.hour<17?"Tárgyalások és szövetségek":time.hour<22?"Vacsorák, meghívások és háttéralkuk":"Éjszakai futárok és lezárt ajtók",
