@@ -55,6 +55,7 @@ assert.match(store, /export function hasRevealedNpcSecret/, "The shared source-r
 assert.match(store, /export function speakNpcState/, "The actual speakNpc transition must be testable");
 assert.match(store, /topic\.kind === "introduction" && alreadySeen/, "Repeated authored intro must suppress relationship rewards using persisted dialogue session uniqueness");
 assert.match(store, /const alreadySeen = Boolean\(state\.narrativeState\.runtime\.dialogue\.sessions\[npcId\]/, "Intro idempotency must use the existing saved dialogue session");
+assert.match(store, /const topic = topicId \? topics\.find\(candidate => candidate\.id === topicId\) : topics\[0\]/, "A locked or invalid requested topic must fail rather than fall back to a rewarded intro");
 assert.match(store, /memory\.tags\.includes\("dialogue"\)[\s\S]*memory\.tags\.includes\("secret"\)/, "A real dialogue secret memory must accompany the seen topic");
 assert.ok(content.includes("Egy fekete szegélyű érmét már évekkel korábban látott"), "Vera source must remain authored");
 assert.ok(content.includes("Egy régi könyvben már megtalálta ugyanazt a mintát"), "Cador source must remain authored");
