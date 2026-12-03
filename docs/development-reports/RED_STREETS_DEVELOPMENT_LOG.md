@@ -193,3 +193,133 @@ A CI első futása feltárta a Miri forrásvédelmi journal-bejegyzésének nem 
 ### Állapot / következő lépés
 
 A célzott handler-runtime esetek, a teljes tesztcsomag, a lint és a production build a GitHub Actions #30 futásban sikeresek. Ez a technikai validációs kör sikeres, de a fent felsorolt dialogue-feltárási és böngészős tesztkorlátok miatt **Miri még nem tekinthető tulajdonos által elfogadottnak vagy lezártnak**. Havel implementációja nem indult el, és Miri tulajdonosi elfogadásáig nem is indulhat.
+
+
+---
+
+# MIRI NARRATIVE/UI CLOSEOUT — 2026-12-03
+
+**Dispatch:** Developer 04 — Miri Narrative/UI Closeout  
+**Starting HEAD:** `b46d0d65e9d7e1931beea1d81bc7970cf0aa0477`  
+**Validated code HEAD:** `49f61c8b2480f1d87289a49bc53af2bf6385f814`  
+**Branch:** `red-streets/phase-2-miri`  
+**GitHub Actions:** [Phase 2 validation · run #51](https://github.com/csakegyroli/AIMORPG1/actions/runs/47097797793) — **SUCCESS**
+
+## 1. Dispatch scope and baseline
+
+Continued the existing Miri branch from the requested starting commit. No new branch, merge, rebase or `main` modification was made. Havel was not started.
+
+## 2. Scope protection
+
+No replacement rumor, new evidence item, price, dialogue topic, relationship threshold, quest flag, evidence store or parallel provenance model was introduced. Existing Miri lead, evidence inventory, relationship facets, world memories, dialogue runtime and authored NPC story records remain the source of truth.
+
+## 3. Authored Vera and Cador source records
+
+Both source records exist in `src/lib/content.ts` under `NPC_STORIES`:
+
+- `vera.secret`: Vera previously saw a black-edged coin and later recognized the same defect appearing in too many places.
+- `cador.secret`: Cador found the same pattern in an old book but removed the evidence out of fear for his family.
+
+The UI displays these existing secret strings only after the corresponding source has been legitimately revealed. No missing authored source record blocks this closeout.
+
+## 4. Actual narrative discovery conditions
+
+The tests traverse the real `buildNarrativeContext`, `getAvailableDialogueTopics` and `buildDialogueContext` path.
+
+The existing `discoveryLevelForNpc` rules are unchanged:
+
+- `secret`: trust >= 70 **and** affection >= 55.
+- `motivation`: trust >= 45 **and** respect >= 30.
+- `background`: trust >= 20 **or** respect >= 20 **or** affection >= 20.
+- Otherwise: `surface`.
+
+The real NPC schedule/presence restrictions were exercised at world-hour 12 (available), outside authored hours (Vera at 20:00; Cador at 17:00), and with `missing` / `traveling` runtime statuses (unavailable).
+
+## 5. Actual dialogue state transition
+
+The former inline `speakNpc` implementation is now routed through the exported deterministic `speakNpcState` transition in `src/lib/store.ts`. The UI-facing `game.speakNpc` calls this same transition; it still checks current region and actual NPC presence, obtains topics from `getAvailableDialogueTopics`, and records the selected topic through `markDialogueTopicSeen`.
+
+A real dialogue turn persists the existing topic session and the existing NPC world-memory record with `dialogue` and topic-kind tags, and updates the relationship facets, aggregate relationship, journal and Game Master message. This is a testability refactor of the existing runtime, not a second dialogue implementation.
+
+## 6. Legitimate source provenance
+
+Added `hasRevealedNpcSecret`, which accepts a Vera/Cador source only when both existing records agree:
+
+1. The actual dialogue session contains `vera:secret` or `cador:secret` in `topicsSeen`.
+2. The existing `worldMemories` contains an NPC memory for that source tagged `dialogue` and `secret`.
+
+The Miri feedback handler and Miri UI use this same predicate. A `topicsSeen` flag by itself is insufficient; a secret-tagged memory by itself is also insufficient. No new provenance schema was added.
+
+## 7. Source-quality progression
+
+The Node runtime test starts with no source state and reaches the source through repeated calls to the actual `speakNpcState` transition:
+
+- Neither source revealed: **0 / 2**.
+- Vera secret revealed through available dialogue: **1 / 2**.
+- Cador secret also revealed through available dialogue: **2 / 2**.
+
+The test verifies that the secret is not available at trust 69, becomes available after the real dialogue progression reaches trust 70 / affection 70, and is recorded only after the actual secret topic is spoken. No manually injected `topicsSeen` state is used to establish the positive test cases.
+
+## 8. Miri UI integration
+
+`NpcFunctionPanel` uses `getAvailableDialogueTopics` for availability and `hasRevealedNpcSecret` for the revealed state. The source action continues to call `game.speakNpc(source.id, source.id + ":secret")`. Source facts continue to come from `NPC_STORIES[source.id].secret`.
+
+The two Miri feedback buttons continue to call the existing `game.useNpcFunction` actions for `feedback:protect` and `feedback:disclose`. The UI shows the persisted choice from the existing world-memory record. Static UI wiring checks and the production build passed; a real browser click-through is separately marked NOT RUN below.
+
+## 9. Source protection and exposure consequences
+
+The handler runtime tests use legitimately revealed source state from the real dialogue transition.
+
+- Protect: Miri trust +1; relationship facets and aggregate relationship update; a `source-protected` world memory, journal entry and Game Master message are recorded.
+- Disclose: Miri trust −1; the same existing state channels record the `source-disclosed` choice.
+- A second submission of the same decision is state-neutral and does not apply another trust change or create another choice record.
+- Feedback remains unavailable without a registered lead or without a legitimately revealed Vera/Cador source.
+
+## 10. Rovan remains a separate thread
+
+Rovan's authored secret remains the missing evidence-chest thread. The runtime test traverses Rovan's actual secret dialogue and verifies that `hasRevealedNpcSecret(state, "rovan")` does not increase the Vera/Cador quality score. No shared evidence or quest flag is created.
+
+## 11. Runtime and CI validation matrix
+
+GitHub Actions run #51 executed the following on Node 22:
+
+| Command | Result |
+|---|---|
+| `npm ci` | **PASS** |
+| `node scripts/miri-smoke.cjs` | **PASS** |
+| `node scripts/miri-runtime-smoke.cjs` | **PASS** |
+| `npm run test:miri` | **PASS** |
+| `npm test` | **PASS** |
+| `npm run lint` | **PASS** |
+| `npm run build` | **PASS** |
+
+`miri-runtime-smoke.cjs` now delegates to `miri-narrative-runtime-smoke.cjs`, which loads the actual TypeScript application modules and traverses the actual narrative and store dialogue transition. The Miri handler body is then executed with the resulting legitimate state. The existing handler runtime coverage for evidence ownership, stable lead ID, feedback idempotency and Rovan isolation remains included.
+
+## 12. Browser E2E status and limitations
+
+**Browser E2E: NOT RUN.** The repository currently has no Playwright dependency, Playwright configuration, browser test directory or existing browser test harness. The repository's current test stack is Node smoke tests plus TypeScript validation and Next.js production build. This closeout adds no unpinned browser tooling and does not claim that a real browser click-through occurred.
+
+The UI interaction chain is verified by source-level assertions and the actual store/narrative runtime path, but these are not a substitute for browser E2E evidence. A browser E2E pass remains outstanding if the owner requires it as a hard closure gate.
+
+## 13. Files, commits, branch status and owner decision
+
+Files changed in this closeout:
+
+- `src/lib/store.ts`
+- `src/components/GameClient.tsx`
+- `scripts/miri-smoke.cjs`
+- `scripts/miri-runtime-smoke.cjs`
+- `scripts/miri-narrative-runtime-smoke.cjs`
+- `.github/workflows/phase2-validation.yml`
+- `docs/development-reports/RED_STREETS_DEVELOPMENT_LOG.md`
+
+Closeout commits:
+
+- `44576795bd69899d5f04932c34aa4303c8ed942b` — deterministic real NPC dialogue state transition and legitimate source predicate.
+- `c83410be4bd20880ff8f6c736b1c38857c8f4d58` — Miri UI uses the shared legitimate-source predicate.
+- `ec57802348a0a2c3d156a834dbe22ff8f8f95336` — authored Vera/Cador narrative runtime test.
+- `536c6a4528467acf4975b138e42991388f8b6234` — direct Miri runtime smoke delegates to actual narrative test.
+- `494596eb7d457d350fe271c38c2007c0687cf347` — static checks for source provenance wiring and authored records.
+- `49f61c8b2480f1d87289a49bc53af2bf6385f814` — CI runs the narrative/runtime smoke as a separate step.
+
+**Owner status:** The real narrative discovery path and source feedback runtime are validated, and all Node/CI/lint/build checks pass. Browser E2E remains **NOT RUN**, so this report does not claim full browser/UI acceptance. No owner acceptance is presumed. Havel remains **NOT AUTHORIZED / NOT STARTED** pending the owner's Miri closeout decision.
