@@ -143,7 +143,7 @@ try {
   const zoraStoreSource = fs.readFileSync(path.join(root, "src/lib/store.ts"), "utf8");
   assert.ok(zoraStoreSource.includes('fn.kind === "spiceTrade" && (!selectedId || !fn.itemIds?.includes(selectedId as ItemId) || !item || !isMarketEligible(item) || !itemAvailableInRegion(item, npc.region))'), "Zora must reject missing, unlisted, missing-definition, non-market, and wrong-region items.");
   assert.ok(zoraStoreSource.includes("marketPrice(item.basePrice, s.marketDemand[item.id] ?? 0, s.relationships[npc.id] ?? 0, s.equipment, npc.region, item.id)"), "Zora must use the shared regional market price formula.");
-  assert.ok(zoraStoreSource.includes("zoraPurchaseCooldown") && zoraStoreSource.includes("now - previous < 500"), "Rapid duplicate Zora purchase requests must be throttled.");
+  assert.ok(zoraStoreSource.includes("createNpcTransactionGuard(128)") && zoraStoreSource.includes("zoraTransactionGuard.current!.execute") && zoraStoreSource.includes('status === "executed"'), "Zora purchases must use bounded persistent action receipts instead of the expired 500ms cooldown.");
   assert.ok(zoraStoreSource.includes("Math.min(40,(next.marketDemand[item.id]??0)+4)"), "A successful Zora purchase must update shared market demand.");
   assert.ok(zoraStoreSource.includes('title:"Vásárlás Zorától"') && zoraStoreSource.includes('type:"world_flag"'), "A Zora purchase must create a journal/memory and dynamic narrative event.");
   assert.ok(zoraStoreSource.includes('". Ár: "+cost+" arany. Maradt: "+next.gold+" arany'), "Purchase feedback must report the actual charged price and remaining gold.");
