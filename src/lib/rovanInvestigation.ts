@@ -72,3 +72,87 @@ export function resolveRovanInvestigationAction(
 
   return { success: false, code: "invalid_action", message: "Érvénytelen őrségi művelet.", flags };
 }
+
+
+export type RovanEvidenceRequirement = {
+  id: string;
+  label: string;
+  source: string;
+  detail: string;
+};
+
+const ROVAN_APPROACH_REQUIREMENTS: Record<RovanApproach, RovanEvidenceRequirement[]> = {
+  formal_documents: [
+    { id: "authenticated_document", label: "Hitelesített hivatalos irat", source: "Lena Varr / dokumentumforrás", detail: "Eredeti irathivatkozás és ellenőrzött kiállító, pecsét, valamint városi bejegyzés szükséges." },
+  ],
+  independent_statements: [
+    { id: "independent_statement_a", label: "Első független forrás", source: "Jóváhagyott vallomásforrás", detail: "Önálló forrásazonosítóval rendelkező vallomás szükséges." },
+    { id: "independent_statement_b", label: "Második, független forrás", source: "Másik jóváhagyott vallomásforrás", detail: "A második forrásnak az elsőtől függetlennek kell lennie; ugyanaz a forrás nem számítható kétszer." },
+  ],
+  shipment_records: [
+    { id: "shipment_manifest_line", label: "Damar-szállítmány és rakjegysor", source: "Kanonikus Shipment aggregate", detail: "A Damar által kezelt Shipment és a megfelelő manifest-line stabil hivatkozása szükséges." },
+    { id: "shipment_custody_refs", label: "Szállítmányhoz tartozó custody-események", source: "Shipment-scoped custody log", detail: "Csak a Shipment saját custody-eseményeire mutató hivatkozás használható; az esemény önmagában nem bizonyít bűnösséget." },
+    { id: "vera_inspection", label: "Vera vizsgálati hivatkozása", source: "Vera ellenőrzési rekordja", detail: "A specifikáció szerinti tárgyi út második, külön forrásból származó vizsgálati hivatkozása." },
+  ],
+};
+
+export type RovanInvestigationView = {
+  caseState: "not_open" | "route_required" | "awaiting_sources" | "closed";
+  title: string;
+  detail: string;
+  approach: RovanApproach | null;
+  approachLabel: string | null;
+  requirements: RovanEvidenceRequirement[];
+  evidenceReferenceState: "not_read";
+  canSubmitReport: false;
+};
+
+const ROVAN_APPROACH_LABELS: Record<RovanApproach, string> = {
+  formal_documents: "Hivatalos iratok",
+  independent_statements: "Független vallomások",
+  shipment_records: "Szállítmány-nyilvántartás",
+};
+
+/** Derives player-facing progress from existing flags without inventing evidence records. */
+export function getRovanInvestigationView(
+  flags: Record<string, string | number | boolean>,
+): RovanInvestigationView {
+  const status = flags[ROVAN_CASE_FLAG_KEYS.status];
+  const rawApproach = flags[ROVAN_CASE_FLAG_KEYS.approach];
+  const approach = ROVAN_APPROACHES.includes(rawApproach as RovanApproach)
+    ? (rawApproach as RovanApproach)
+    : null;
+
+  if (status === "closed") {
+    return {
+      caseState: "closed", title: "Az ügy lezárt állapotú",
+      detail: "A jelenlegi ügyflag lezárt állapotot jelez. Újabb jelentés nem adható le.",
+      approach, approachLabel: approach ? ROVAN_APPROACH_LABELS[approach] : null,
+      requirements: approach ? ROVAN_APPROACH_REQUIREMENTS[approach] : [],
+      evidenceReferenceState: "not_read", canSubmitReport: false,
+    };
+  }
+  if (status !== "open") {
+    return {
+      caseState: "not_open", title: "Az ügyirat még nincs megnyitva",
+      detail: "A nyomozás nem indult el; bizonyítékot vagy eredményt a játék nem állít.",
+      approach: null, approachLabel: null, requirements: [],
+      evidenceReferenceState: "not_read", canSubmitReport: false,
+    };
+  }
+  if (!approach) {
+    return {
+      caseState: "route_required", title: "Válassz nyomozási irányt",
+      detail: "Az ügy nyitott, de még nincs rögzített vizsgálati útvonal.",
+      approach: null, approachLabel: null, requirements: [],
+      evidenceReferenceState: "not_read", canSubmitReport: false,
+    };
+  }
+  return {
+    caseState: "awaiting_sources", title: "További bizonyítékokra vár",
+    detail: "A választott útvonal rögzítve van, de a jelenlegi branchben nincs bekötött Evidence-forrásadapter vagy ellenőrizhető bizonyítékhivatkozás. Ezért sem sikeres, sem részleges, sem sikertelen következtetés nem állapítható meg.",
+    approach, approachLabel: ROVAN_APPROACH_LABELS[approach],
+    requirements: ROVAN_APPROACH_REQUIREMENTS[approach],
+    evidenceReferenceState: "not_read", canSubmitReport: false,
+  };
+}

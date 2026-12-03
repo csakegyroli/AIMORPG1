@@ -40,3 +40,54 @@ Az alpha.26 forrásban nincs megvalósított közös Shipment/Custody runtime va
 ### Következő lépés
 
 Rovan bizonyíték- és Shipment/Custody-integrációjának folytatása a meglévő közös szerződés forrásellenőrzése után. Lena implementációja nem kezdődött el.
+
+
+## 2026-12-03 — Rovan — második implementációs hullám
+
+- **Aktív NPC:** Rovan
+- **Aktív branch:** `watch-district/phase-2-rovan`
+- **Kiinduló HEAD:** `e0d51b4439746f319573670e744d9eef91ed25c8`
+- **Specifikációs referencia:** `watch-district/phase-1-specification` (csak olvasva; nem módosult)
+
+### Forrásellenőrzés és architekturális állapot
+
+- A Phase 1 Watch specifikáció 10. és 12. fejezete alapján a három útvonal követelményei: hitelesített hivatalos irat; két egymástól független vallomásforrás; illetve kanonikus Damar Shipment/manifest-line, Shipment-scoped custody-hivatkozások és Vera vizsgálati rekordja.
+- A `docs/PHASE2_OWNER_DECISION_ALIGNMENT.md` megerősíti a Shipment aggregate + Shipment-scoped custody log modellt, de a Watch Evidence Reference mezőit és provenance/admissibility szabályait továbbra is nyitott központi döntésként kezeli.
+- A Rovan branch és a Gate City `phase-2-alma` branch forrásfájának ellenőrzése során nem találtam megvalósított Shipment/Custody runtime-ot vagy közös Case/Evidence forrásadaptert. A Shipment architektúra jóváhagyott irány, nem kész integráció.
+- A `watchSeal` item definíciója önmagában nem hitelesített bizonyíték, és a főquestekhez is kapcsolódik; nem használtam Rovan bizonyítékaként.
+
+### Tényleges implementáció
+
+- A meglévő `DynamicWorldLayer.flags` alapján új, tisztán származtatott Rovan ügyállapot-nézet készült; nem keletkezik új mentett state vagy Evidence-modell.
+- A három útvonal külön megjeleníti a specifikációban megnevezett szükséges forráshivatkozásokat.
+- A felület különbséget tesz a még meg nem nyitott ügy, a még ki nem választott útvonal és a forráshivatkozásokra váró nyomozás között.
+- A bizonyítékot nem olvasottnak/ellenőrzöttnek jelöli, és nem állít sikeres, részleges vagy sikertelen következtetést hiányzó adatok mellett.
+- A jelentés leadása továbbra is blokkolt; a SideQuestRuntime opportunity/runtime ID nem kerül Case ID-ként vagy Evidence ID-ként újraértelmezésre.
+- Nem módosult a közös Shipment/Custody szerződés, a Canon, a Dynamic Layer definíciója, a 60 fő küldetés, a mentési séma vagy más városrész kódja.
+
+### Módosított forrásfájlok
+
+- `src/lib/rovanInvestigation.ts`
+- `src/components/GameClient.tsx`
+- `scripts/rovan-smoke.cjs`
+- `docs/development-reports/WATCH_DISTRICT_DEVELOPMENT_LOG.md`
+
+### Működő játékbeli eredmény
+
+A játékos az ügy megnyitása és az útvonal kiválasztása után útvonal-specifikus követelménylistát lát. A UI nem mutatja bizonyítottnak a következtetést, és egyértelműen jelzi, hogy mely közös hivatkozások nem érhetők el a jelenlegi runtime-ban. A nyomozás még nem zárható le.
+
+### Tesztállapot
+
+- A Rovan smoke teszt bővült az összes útvonal követelménylistájának, az állapot-származtatásnak, a jelentés blokkolásának és a UI visszajelzésének ellenőrzésével.
+- **A smoke teszt, lint és build ebben a munkamenetben nem futott le.** Sikeres futás nincs állítva.
+
+### Blokkolt integrációk és fennmaradó feladat
+
+- Közös Evidence Reference/source adapter és Case-hivatkozási szerződés: központi döntés és implementáció szükséges.
+- Damar Shipment aggregate és Shipment-scoped custody runtime: a jóváhagyott architektúra szerint megvalósítandó/branchbe integrálandó, jelenleg nem elérhető a Rovan branchből.
+- Lena hitelesített dokumentum- és városi bejegyzés-ellenőrzési rekordja, független vallomásforrás-regiszter, Vera vizsgálati rekordja: hiányzó forrásrendszerek.
+- A források megérkezése után: evidence deduplikáció, forrásfüggetlenség, custody-break, hitelesség, authored case key-hez illeszkedő következtetés, siker/részleges/kudarc állapotok, egyszeri XP/access reward és report idempotencia tesztelése.
+
+### Következő lépés
+
+A közös Evidence/source adapter és a Damar Shipment/Custody runtime elérhetővé válása után Rovan tényleges bizonyítékfeloldásának befejezése. **Lena implementációja nem kezdődött el.**

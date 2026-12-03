@@ -6,6 +6,7 @@ import { ITEMS, NPCS, QUESTS, REGIONS, STAT_DEFINITIONS, OUTSKIRTS_DISTRICTS, RE
 import { getEffectiveStats, getItem, getActiveEquipmentSetProgress, groupScore, marketPrice, sellingPrice, XP_FOR_LEVEL } from "@/lib/rules";
 import { ITEM_CATEGORY_LABELS, ITEM_LEGAL_LABELS, itemCategory, itemLegalStatus, regionalMarketItems, REGIONAL_MARKET_NAMES, isMarketEligible, getEquipmentSet, getEquipmentSetCollectionProgress, craftRecipeForItem, dismantleYieldsForItem } from "@/lib/itemSystem";
 import { getReputation, useGameStore } from "@/lib/store";
+import { getRovanInvestigationView } from "@/lib/rovanInvestigation";
 import { buildNarrativeContext, getAvailableDialogueTopics, evaluateSideQuestChoice } from "@/lib/narrative";
 import { rewardPreview } from "@/lib/rewardEconomy";
 import { chapterCompletedCount, chapterIsMastered, chapterProgress, regionGateStatus } from "@/lib/campaign";
@@ -778,6 +779,7 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
   const icon = fn.kind === "inn" ? "⌂" : fn.kind === "forge" ? "⚒" : fn.kind === "alchemy" ? "🧪" : ["trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket"].includes(fn.kind) ? "◫" : "✦";
   const openLabel = fn.kind === "inn" ? "Megszállok / ennék" : fn.kind === "forge" ? "Műhely megnyitása" : fn.kind === "alchemy" ? "Alkímiai műhely" : ["trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket"].includes(fn.kind) ? "Pult megnyitása" : fn.actionLabel;
   const rovanCaseFlags = game.narrativeState.dynamic.flags;
+  const rovanCaseView = getRovanInvestigationView(rovanCaseFlags);
   const rovanCaseStatus = rovanCaseFlags["watch.rovan.missing-tax-shipment.status"];
   const rovanCaseApproach = rovanCaseFlags["watch.rovan.missing-tax-shipment.approach"];
   const rovanApproaches = [
@@ -791,13 +793,20 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
     <button className="npc-function-open" onClick={()=>setOpen(v=>!v)}>{open?"Bezárom":"Megnyitom"} · {openLabel}</button>
     {open&&<div className="npc-function-workbench">
       {npc.id==="rovan" && fn.id==="fn-rovan" && <section className="rovan-investigation-panel">
-        <div className="function-section-head"><div><span>OPCIONÁLIS ŐRSÉGI ÜGY</span><strong>Az eltűnt adószállítmány</strong></div><small>{rovanCaseStatus==="open"?"NYITOTT ÜGY":"NINCS MEGNYITVA"}</small></div>
+        <div className="function-section-head"><div><span>OPCIONÁLIS ŐRSÉGI ÜGY</span><strong>Az eltűnt adószállítmány</strong></div><small>{rovanCaseView.caseState==="closed"?"LEZÁRT ÜGY":rovanCaseView.caseState==="awaiting_sources"?"BIZONYÍTÉKRA VÁR":rovanCaseStatus==="open"?"NYITOTT ÜGY":"NINCS MEGNYITVA"}</small></div>
         <p>Rovan önkéntes segítséget kér. Ez az ügy a fő küldetéssortól független, és nem módosítja annak feltételeit vagy eredményeit.</p>
         {rovanCaseStatus!=="open" && <button className="gold-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id,"rovan:open");notify(r.message)}}>Megnyitom az ügyiratot</button>}
         {rovanCaseStatus==="open" && <>
           <div className="function-section-head"><div><span>NYOMOZÁSI IRÁNY</span><strong>Merre induljak?</strong></div><small>{typeof rovanCaseApproach==="string"?"Rögzített irány":"Még nincs kiválasztva"}</small></div>
           <div className="function-item-grid">{rovanApproaches.map(option=><button type="button" key={option.id} className={`function-item-card ${rovanCaseApproach===option.id?"selected":""}`} onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id,`rovan:approach:${option.id}`);notify(r.message)}}><b>{option.label}</b><small>{option.detail}</small>{rovanCaseApproach===option.id&&<em>Kiválasztva</em>}</button>)}</div>
           <div className="inn-rest-note"><span>!</span><div><b>A bizonyítéki vizsgálat még nincs bekötve.</b><small>A forráskód jelenleg nem tartalmaz közös Evidence/Custody runtime-ot. Ezért a nyomozási irány rögzíthető, de a bizonyítékok hitelesítése és az ügy lezárása nem hajtható végre.</small></div></div>
+          <div className="rovan-investigation-result" aria-live="polite">
+            <div className="function-section-head"><div><span>NYOMOZÁSI EREDMÉNY</span><strong>{rovanCaseView.title}</strong></div><small>{rovanCaseView.caseState==="awaiting_sources"?"NEM LEZÁRHATÓ":rovanCaseView.caseState==="route_required"?"VÁLASZTÁSRA VÁR":"FOLYAMATBAN"}</small></div>
+            <p>{rovanCaseView.detail}</p>
+            {rovanCaseView.approachLabel && <><strong>Aktív útvonal: {rovanCaseView.approachLabel}</strong><p>A következő hivatkozások szükségesek ehhez az útvonalhoz:</p><ul>{rovanCaseView.requirements.map(requirement=><li key={requirement.id}><b>{requirement.label}</b> — {requirement.source}<small>{requirement.detail}</small><em>Nincs bekötött, ellenőrizhető runtime-hivatkozás</em></li>)}</ul></>}
+            <p><b>Bizonyítékállapot:</b> nincs beolvasott Evidence-hivatkozás; ezért hitelesített bizonyítékot a felület nem jelez.</p>
+            <p><b>Ügyjelentés:</b> jelenleg nem adható le. A SideQuestRuntime ügyazonosító nem helyettesíti a közös Case/Evidence-hivatkozást.</p>
+          </div>
           <button className="outline-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id,"rovan:report");notify(r.message)}}>Jelentés leadása</button>
         </>}
       </section>}

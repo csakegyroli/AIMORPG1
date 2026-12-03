@@ -37,6 +37,28 @@ assert.equal(resolveRovanInvestigationAction(opened.flags, "unknown").code, "inv
 assert.equal(resolveRovanInvestigationAction(opened.flags, "report").code, "evidence_contract_unavailable");
 assert.equal(resolveRovanInvestigationAction({ [ROVAN_CASE_FLAG_KEYS.status]: "closed" }, "open").code, "already_closed");
 
+
+
+const { getRovanInvestigationView } = loaded.exports;
+const unopenedView = getRovanInvestigationView({});
+assert.equal(unopenedView.caseState, "not_open");
+assert.equal(unopenedView.canSubmitReport, false);
+const routeRequiredView = getRovanInvestigationView(opened.flags);
+assert.equal(routeRequiredView.caseState, "route_required");
+const formalView = getRovanInvestigationView(selected.flags);
+assert.equal(formalView.caseState, "awaiting_sources");
+assert.equal(formalView.requirements.length, 1);
+assert.equal(formalView.requirements[0].id, "authenticated_document");
+assert.equal(formalView.evidenceReferenceState, "not_read");
+const witnessView = getRovanInvestigationView(switched.flags);
+assert.equal(witnessView.requirements.length, 2);
+assert.notEqual(witnessView.requirements[0].id, witnessView.requirements[1].id);
+const shipmentFlags = { ...opened.flags, [ROVAN_CASE_FLAG_KEYS.approach]: "shipment_records" };
+const shipmentView = getRovanInvestigationView(shipmentFlags);
+assert.equal(shipmentView.requirements.length, 3);
+assert.equal(shipmentView.requirements[0].source, "Kanonikus Shipment aggregate");
+assert.equal(shipmentView.canSubmitReport, false);
+
 const storeSource = fs.readFileSync(path.join(__dirname, "..", "src", "lib", "store.ts"), "utf8");
 const uiSource = fs.readFileSync(path.join(__dirname, "..", "src", "components", "GameClient.tsx"), "utf8");
 assert.match(storeSource, /npcId==="rovan" && fn\.id==="fn-rovan"/);
@@ -44,5 +66,7 @@ assert.match(storeSource, /activateSideQuest\(narrativeState,ROVAN_CASE_RUNTIME_
 assert.match(storeSource, /recordDynamicEvent\(narrativeState/);
 assert.match(uiSource, /rovan:approach:/);
 assert.match(uiSource, /A bizonyítéki vizsgálat még nincs bekötve/);
+assert.match(uiSource, /rovan-investigation-result/);
+assert.match(uiSource, /Nincs bekötött, ellenőrizhető runtime-hivatkozás/);
 
 console.log("Rovan smoke tests passed.");
