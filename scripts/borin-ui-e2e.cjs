@@ -90,7 +90,7 @@ async function main() {
     "stormSalt", "moonleaf", "emberRoot", "warehouseSeal",
     "merchantInk", "guildWaxSet", "arenaWhetstone", "royalSealWax",
     "sailcloth", "shipRepairKit",
-  ]) add(id, 12);
+  ]) add(id, 5);
   add("oakShield", 1);
   // Authored rare Outskirts set equipment is story-bound (sideQuestOnly).
   const protectedInstanceId = "borin-browser-protected-rare-set";
@@ -158,15 +158,15 @@ async function main() {
     && state.inventory.some(item => !beforeCraft.inventory.some(old => old.instanceId === item.instanceId)
       && item.itemId.startsWith("set_outskirts_common_")), "crafted output instance and material consumption");
   const afterCraft = await readState(page);
-  assert.ok(afterCraft.inventory.some(item => !beforeCraft.inventory.some(old => old.instanceId === item.instanceId)
-    && item.itemId.startsWith("set_outskirts_common_")), "Craft must create a new authored Outskirts output instance");
+  const craftedInstances = afterCraft.inventory.filter(item => !beforeCraft.inventory.some(old => old.instanceId === item.instanceId));
+  assert.equal(craftedInstances.length, 1, "Craft must create exactly one new authored output instance");
   for (const row of await materialRows.all()) {
     const text = await row.innerText();
     assert.match(text, /\d+\s*\/\s*\d+/, "Material row must show owned/required counts");
   }
   const craftFeedback = page.locator(".forge-operation-result[role='status']");
   await craftFeedback.waitFor({ state: "visible", timeout: 10000 });
-  assert.match(await craftFeedback.innerText(), /siker|elkészült|kovács|műhely/i);
+  assert.ok((await craftFeedback.getAttribute("class")).includes("is-success"), "Craft result must be rendered as a confirmed success");
   assert.equal(await page.evaluate(() => window.__borinPendingDisabledObserved), true,
     "Pending UI must disable the action button before completion");
   console.log("PASS browser: recipe selection, material preview, pending/disabled guard, real craft callback, inventory delta and success feedback");
