@@ -98,6 +98,10 @@ assert.equal(reloaded.phase, practiceEnd.phase);
 assert.equal(reloaded.history.length, 5);
 assert.equal(sanitizeHavelCardGame({ ...practiceEnd, playerHand: [practiceEnd.history[0].playerCard] }, game.HAVEL_EMPTY_STATE).phase, "idle", "duplicate card save rejected");
 
+const firstCompetitionMatch = playWholeMatch("competition");
+const nextCompetitionMatch = startNextHavelMatch(firstCompetitionMatch);
+assert.equal(startNextHavelMatch(nextCompetitionMatch), nextCompetitionMatch, "duplicate next-match action is state-neutral");
+
 let competition = startHavelCardGame("competition");
 let matches = 0;
 while (competition.phase !== "challengeComplete" && matches++ < 3) {
@@ -112,6 +116,7 @@ assert.equal(startNextHavelMatch(competition), competition, "completed challenge
 const storeSource = fs.readFileSync(path.join(__dirname, "../src/lib/store.ts"), "utf8");
 check(storeSource.includes("havelCardGame: sanitizeHavelCardGame(parsed.havelCardGame"), "save/load sanitizer is wired");
 check(storeSource.includes("const startHavelGame = useCallback"), "store start action exists");
+check(storeSource.includes('if (!["idle", "matchComplete", "challengeComplete"].includes(s.havelCardGame.phase)) return s;'), "active match start is transaction-guarded");
 check(storeSource.includes("const playHavelCard = useCallback"), "store card transaction exists");
 check(storeSource.includes("havel-cardgame:match:"), "match result is idempotently journaled");
 check(storeSource.includes("recordDynamicEvent(next.narrativeState"), "match result is recorded in the existing Dynamic Layer");
