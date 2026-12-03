@@ -200,7 +200,7 @@ async function main() {
     ? await page.locator(".toast").innerText()
     : "";
   console.log("Browser infusion toast: " + (infusionToastText || "<none>"));
-  assert.match(infusionToastText, /felszerelt tárgy.*1 órára.*\\+1 Erő/, "Infusion success feedback must match the Store result");
+  assert.match(infusionToastText, /felszerelt tárgy.*1 órára.*\+1 Erő/, "Infusion success feedback must match the Store result");
   // The actual UI disables an already-infused target. Dispatch a second
   // synthetic click against that disabled control and prove state is unchanged.
   const alreadyInfusedCard = page.locator(".npc-local-modal .function-item-card.compact").filter({ hasText: "Már erősítve" }).first();
