@@ -78,6 +78,71 @@ export type GameState = GameData & {
   interactNpc: (npcId: NpcId) => void; acceptSideQuest: (sideQuestId: string) => { success: boolean; message: string }; declineSideQuest: (sideQuestId: string) => { success: boolean; message: string }; resolveSideQuest: (sideQuestId: string, choiceId: string) => { success: boolean; message: string }; speakNpc: (npcId: NpcId, topicId?: string) => { success: boolean; message: string }; markMessagesSeen: () => void; reset: () => void;
 };
 
+export function hasRevealedNpcSecret(state: Pick<GameData, "narrativeState" | "worldMemories">, npcId: string): boolean {
+  const topicId = `${npcId}:secret`;
+  const topicSeen = Boolean(state.narrativeState.runtime.dialogue.sessions[npcId]?.topicsSeen.includes(topicId));
+  const dialogueMemory = state.worldMemories.some(memory =>
+    memory.npcId === npcId &&
+    memory.kind === "npc" &&
+    memory.tags.includes("dialogue") &&
+    memory.tags.includes("secret")
+  );
+  return topicSeen && dialogueMemory;
+}
+
+export function speakNpcState(
+  state: GameData,
+  npcId: NpcId,
+  topicId?: string,
+  atMs = Date.now(),
+  worldHour = getWorldTime().hour,
+): { state: GameData; result: { success: boolean; message: string } } {
+  const npc = NPCS.find(record => record.id === npcId);
+  if (!npc || state.currentRegion !== npc.region || !npcRuntimePresent(npc, worldHour, state.npcStates[npc.id])) {
+    return { state, result: { success: false, message: "Az NPC jelenleg nem elérhető." } };
+  }
+  const context = buildNarrativeContext({
+    region: state.currentRegion,
+    playerIdentity: state.identity,
+    relationshipFacets: state.relationshipFacets,
+    memories: state.worldMemories,
+    npcStates: state.npcStates,
+    questStatus: state.questStatus,
+    activeQuestId: state.trackedQuestId,
+    worldHour,
+    eyeSignals: state.gmMessages.slice(0, 6).map(message => ({ title: message.title, body: message.body, tone: message.tone })),
+  });
+  const topics = getAvailableDialogueTopics(context, npcId, atMs);
+  const topic = topics.find(candidate => candidate.id === topicId) || topics[0];
+  if (!topic) return { state, result: { success: false, message: "Most nincs új beszélgetési téma." } };
+  const narrativeState = markDialogueTopicSeen(state.narrativeState, npcId, topic.id, atMs);
+  const delta = topic.kind === "secret" ? { trust: 3, respect: 2, affection: 2, suspicion: -2 } : { trust: 1, respect: 1, affection: 1, suspicion: 0 };
+  const facets = { ...state.relationshipFacets, [npcId]: applyFacetDelta(state.relationshipFacets[npcId], delta) };
+  const memory = addMemory({
+    kind: "npc",
+    title: "Beszélgetés",
+    text: `${npc.name}: ${topic.label}.`,
+    npcId,
+    region: npc.region,
+    district: npc.district,
+    tags: ["dialogue", topic.kind],
+    importance: topic.kind === "secret" ? 3 : 1,
+    at: stamp(),
+  });
+  return {
+    state: {
+      ...state,
+      narrativeState,
+      relationshipFacets: facets,
+      relationships: { ...state.relationships, [npcId]: relationshipAggregate(facets[npcId]) },
+      worldMemories: [memory, ...state.worldMemories].slice(0, 160),
+      journal: [entry("world", `${npc.name} mesélt`, topic.reason), ...state.journal].slice(0, 80),
+      gmMessages: [gm("A Szem figyel", `${npc.name} most megosztott veled valamit: ${topic.label}.`, "personal"), ...state.gmMessages].slice(0, 20),
+    },
+    result: { success: true, message: topic.reason },
+  };
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 
@@ -698,9 +763,7 @@ export function useGameStore(): GameState {
               result = { success: false, message: "Előbb vegyél fel egy valódi bizonyítékot Miri hálózati jegyzékébe." };
               return s;
             }
-            if (!["vera", "cador"].some(sourceId =>
-              next.narrativeState.runtime.dialogue.sessions[sourceId]?.topicsSeen.includes(`${sourceId}:secret`)
-            )) {
+            if (!["vera", "cador"].some(sourceId => hasRevealedNpcSecret(next, sourceId))) {
               result = { success: false, message: "Még nincs olyan független forrás, amelyről visszajelzést adhatnál Mirinek." };
               return s;
             }
@@ -863,7 +926,7 @@ export function useGameStore(): GameState {
     });
     return result;
   }, []);
-  const speakNpc = useCallback((npcId: NpcId, topicId?: string) => { let result={success:false,message:"Most nincs új beszélgetési téma."}; update(s=>{const npc=NPCS.find(n=>n.id===npcId); if(!npc||s.currentRegion!==npc.region||!npcRuntimePresent(npc,getWorldTime().hour,s.npcStates[npc.id])) {result={success:false,message:"Az NPC jelenleg nem elérhető."}; return s;} const context=buildNarrativeContext({region:s.currentRegion,playerIdentity:s.identity,relationshipFacets:s.relationshipFacets,memories:s.worldMemories,npcStates:s.npcStates,questStatus:s.questStatus,activeQuestId:s.trackedQuestId,worldHour:getWorldTime().hour,eyeSignals:s.gmMessages.slice(0,6).map(m=>({title:m.title,body:m.body,tone:m.tone}))}); const topics=getAvailableDialogueTopics(context,npcId,Date.now()); const topic=topics.find(t=>t.id===topicId)||topics[0]; if(!topic) return s; const ns=markDialogueTopicSeen(s.narrativeState,npcId,topic.id,Date.now()); const delta=topic.kind==="secret"?{trust:3,respect:2,affection:2,suspicion:-2}:{trust:1,respect:1,affection:1,suspicion:0}; const facets={...s.relationshipFacets,[npcId]:applyFacetDelta(s.relationshipFacets[npcId],delta)}; const memory=addMemory({kind:"npc",title:"Beszélgetés",text:`${npc.name}: ${topic.label}.`,npcId,region:npc.region,district:npc.district,tags:["dialogue",topic.kind],importance:topic.kind==="secret"?3:1,at:stamp()}); result={success:true,message:topic.reason}; return {...s,narrativeState:ns,relationshipFacets:facets,relationships:{...s.relationships,[npcId]:relationshipAggregate(facets[npcId])},worldMemories:[memory,...s.worldMemories].slice(0,160),journal:[entry("world",`${npc.name} mesélt`,topic.reason),...s.journal].slice(0,80),gmMessages:[gm("A Szem figyel",`${npc.name} most megosztott veled valamit: ${topic.label}.`,"personal"),...s.gmMessages].slice(0,20)};}); return result;},[update]);
+  const speakNpc = useCallback((npcId: NpcId, topicId?: string) => { let result={success:false,message:"Most nincs új beszélgetési téma."}; update(s=>{const outcome=speakNpcState(s,npcId,topicId); result=outcome.result; return outcome.state;}); return result;},[update]);
   const markMessagesSeen = useCallback(() => update(s => ({ ...s, gmMessages: s.gmMessages.map(m => ({ ...m, seen: true })) })), [update]);
   const reset = useCallback(()=>setData(freshState()),[]);
   return { ...data, consumeItem, rest, takeDamage, useNpcFunction, setName, setAvatar, improveStat, travel, startQuest, setMainQuestFollowing, followQuestChapter, trackQuest, resolveQuest, equip, unequip, buy, buyListing, sell, interactNpc, acceptSideQuest, declineSideQuest, resolveSideQuest, speakNpc, markMessagesSeen, reset, trackSideQuest };
