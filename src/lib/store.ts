@@ -15,7 +15,7 @@ import { eyeIdentityObservation, eyeQuestObservation, eyeRelationshipObservation
 import { createInitialNarrativeState, recordDynamicEvent, sanitizeNarrativeState, syncNarrativeDirector, buildNarrativeContext, tickNarrativeRuntime, buildDialogueContext, getAvailableDialogueTopics, markDialogueTopicSeen, activateSideQuest, resolveSideQuestRuntime, evaluateSideQuestChoice, type NarrativeState } from "./narrative";
 
 const SAVE_KEY = "aimorpg-final-demo-v1-29";
-// Session-only duplicate protection for Borin demo transactions; not server security.
+// Session-only duplicate protection for shared Borin/Velka workshop actions; not server security.
 const borinTransactionGuard = createNpcTransactionGuard(256);
 const LEGACY_SAVE_KEYS: string[] = ["aimorpg-final-demo-v1-28","aimorpg-final-demo-v1-25-2","aimorpg-final-demo-v1-26","aimorpg-final-demo-v1-27"];
 const slots: EquipmentSlot[] = ["weapon", "shield", "armor", "accessory", "boots"];
@@ -646,7 +646,12 @@ export function useGameStore(): GameState {
         }
         case "forge": case "leatherwork": {
           if(targetId?.startsWith("craft:")){
-            const recipeId=targetId.slice(6); const crafted=itemById(recipeId); if(!crafted||!crafted.slot||crafted.sideQuestOnly||crafted.category==="relic"||crafted.marketEligible===false||(npcId==="garran"&&isForgeProtectedItem(crafted))){result={success:false,message:"Ez a történeti vagy egyedi tárgy nem készíthető ebben a műhelyben."};return s;} const availableInRegion=Boolean(crafted.regions?.includes(npc.region)||crafted.setId?.startsWith(`${npc.region}_`)); if(npcId==="garran"&&!availableInRegion){result={success:false,message:"Ez a tárgy nem tartozik Borin jelenlegi régiós receptkínálatához."};return s;}
+            const recipeId=targetId.slice(6); const crafted=itemById(recipeId);
+            const velkaDefensiveSlot=Boolean(crafted&&crafted.slot&&["armor","shield","boots"].includes(crafted.slot));
+            if(!crafted||!crafted.slot||crafted.sideQuestOnly||crafted.category==="relic"||crafted.marketEligible===false||((npcId==="garran"||npcId==="velka")&&isForgeProtectedItem(crafted))||(npcId==="velka"&&!velkaDefensiveSlot)){result={success:false,message:npcId==="velka"?"Velka csak páncélt, pajzsot és lábbelit készít; történeti vagy védett tárgy nem gyártható.":"Ez a történeti vagy egyedi tárgy nem készíthető ebben a műhelyben."};return s;}
+            const availableInRegion=Boolean(crafted.regions?.includes(npc.region)||crafted.setId?.startsWith(`${npc.region}_`)||(npcId==="velka"&&!crafted.regions?.length));
+            if(npcId==="garran"&&!availableInRegion){result={success:false,message:"Ez a tárgy nem tartozik Borin jelenlegi régiós receptkínálatához."};return s;}
+            if(npcId==="velka"&&!availableInRegion){result={success:false,message:"Ez a páncéltárgy nem tartozik Velka külvárosi műhelyének kínálatához."};return s;}
             const recipeNeed=craftRecipeForItem(crafted, npc.region);
             if(!recipeNeed.length || recipeNeed.some(req=>!Number.isInteger(req.count)||req.count<1||!itemById(req.id))){result={success:false,message:"Ehhez a tárgyhoz nincs érvényes, jóváhagyott műhelyrecept."};return s;}
             const counts=new Map<string,number>(); next.inventory.forEach(inv=>counts.set(inv.itemId,(counts.get(inv.itemId)??0)+1));
@@ -661,6 +666,7 @@ export function useGameStore(): GameState {
           if(targetId){
             const idx=next.inventory.findIndex(i=>i.instanceId===targetId); if(idx<0){result={success:false,message:"A kiválasztott tárgy nincs a táskádban."};return s;}
             const owned=next.inventory[idx]; const item=getItem(owned.itemId);
+            if(npcId==="velka"&&!["armor","shield","boots"].includes(item.slot??"")){result={success:false,message:"Velka műhelye csak páncélt, pajzsot és lábbelit szerel szét."};return s;}
             if(!item.slot || isForgeProtectedItem(item)){result={success:false,message:"Ez történeti, bizonyítéki vagy védett felszerelés; nem bontható szét."};return s;}
             const yields=dismantleYieldsForItem(item);
             if(!yields.length || yields.some(req=>!Number.isInteger(req.count)||req.count<1||!itemById(req.id))){result={success:false,message:"Ehhez a felszereléshez nincs érvényes szétszerelési hozam."};return s;}
@@ -692,8 +698,8 @@ export function useGameStore(): GameState {
     });
     return result;
     };
-    const isBorinWorkshopAction = npcId === "garran" && functionId === "fn-garran" && Boolean(targetId);
-    if (!isBorinWorkshopAction) return perform();
+    const isWorkshopForgeAction = ((npcId === "garran" && functionId === "fn-garran") || (npcId === "velka" && functionId === "fn-velka")) && Boolean(targetId);
+    if (!isWorkshopForgeAction) return perform();
     const fingerprint = `${npcId}|${functionId}|${targetId ?? ""}`;
     return borinTransactionGuard.execute(transactionId ?? "", fingerprint, perform);
   }, []);
