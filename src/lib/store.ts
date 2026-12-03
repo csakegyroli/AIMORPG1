@@ -8,8 +8,8 @@ import { rollReward, explainRewardRoll, nextRewardPity, type RewardPityState, ty
 import { getWorldTime } from "./worldTime";
 import { craftRecipeForItem, dismantleYieldsForItem } from "./itemSystem";
 import { isMarketEligible, isSellable, itemAvailableInRegion, itemLegalStatus, itemSourceLabel, itemCategory } from "./itemSystem";
-import type { AvatarId, EquipmentSlot, GmMessage, InventoryItem, ItemId, JournalEntry, NpcId, QuestChoice, QuestDefinition, QuestId, QuestStatus, RegionId, ReputationBreakdown, Stats, TemporaryItemBuff, TemporaryStatBuff, StatId } from "./types";
-import { addMemory, applyFacetDelta, createFacetDelta, createInitialNpcRuntime, createInitialPlayerIdentity, createInitialRelationshipFacets, identityDeltaForChoice, mergeIdentity, relationshipAggregate, stateForRelationship, npcIsPresent as npcRuntimePresent, type NpcRuntimeMap, type PlayerIdentityState, type RelationshipFacetMap, type WorldMemory } from "./simulation";
+import type { AvatarId, EquipmentSlot, GmMessage, InventoryItem, ItemId, JournalEntry, NpcId, QuestChoice, QuestDefinition, QuestId, QuestStatus, RegionId, ReputationBreakdown, Stats, TemporaryItemBuff, TemporaryStatBuff, StatId, SivenExpeditionRouteId, SivenExpeditionRun } from "./types";
+import { addMemory, applyFacetDelta, createInitialNpcRuntime, createInitialPlayerIdentity, createInitialRelationshipFacets, identityDeltaForChoice, mergeIdentity, relationshipAggregate, stateForRelationship, npcIsPresent as npcRuntimePresent, createInitialSivenExpeditionState, sanitizeSivenExpeditionState, SIVEN_EXPEDITION_ROUTES, type NpcRuntimeMap, type PlayerIdentityState, type RelationshipFacetMap, type WorldMemory } from "./simulation";
 import { deriveRegionAccess } from "./campaign";
 import { eyeIdentityObservation, eyeQuestObservation, eyeRelationshipObservation, eyeTravelObservation } from "./eye";
 import { createInitialNarrativeState, recordDynamicEvent, sanitizeNarrativeState, syncNarrativeDirector, buildNarrativeContext, tickNarrativeRuntime, buildDialogueContext, getAvailableDialogueTopics, markDialogueTopicSeen, activateSideQuest, resolveSideQuestRuntime, evaluateSideQuestChoice, type NarrativeState } from "./narrative";
@@ -63,7 +63,7 @@ function freshState() {
     relationships: { ...initialRelationships }, marketDemand: { ...initialDemand }, temporaryStatBuffs: [] as TemporaryStatBuff[], temporaryItemBuffs: [] as TemporaryItemBuff[],
     reputationParts: { achievements: 0, decisions: 0, relationships: 0, economic: 0, growth: 0, activity: 0 },
     rewardRolls: {} as Record<QuestId, RewardRoll>,
-    rewardPity: { rareMisses: 0, legendaryMisses: 0 } as RewardPityState,
+    rewardPity: { rareMisses: 0, legendaryMisses: 0 } as RewardPityState,\n    sivenExpedition: createInitialSivenExpeditionState(),
     journal: [entry("world", "A Kereskedelmi Központ", "A Királyság 327. évében a piacok, műhelyek és karavánok egyetlen lüktető szívvé állnak össze.")],
     gmMessages: [gm("A Szem figyel", "A város már tudja, ki vagy. De azt még nem, mire használod a lehetőségeidet.", "world")],
   };
@@ -273,7 +273,7 @@ function loadInitial(): GameData {
       temporaryStatBuffs: cleanTemporaryStatBuffs.filter(b => b.expiresAt > Date.now()),
       temporaryItemBuffs: cleanTemporaryItemBuffs.filter(b => b.expiresAt > Date.now()),
       identity: cleanIdentity,
-      narrativeState: sanitizeNarrativeState(parsed.narrativeState),
+      narrativeState: sanitizeNarrativeState(parsed.narrativeState),\n      sivenExpedition: sanitizeSivenExpeditionState(parsed.sivenExpedition),
       worldMemories: cleanMemories,
       npcStates: cleanNpcStates,
       marketDemand: cleanDemand,
