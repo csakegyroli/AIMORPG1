@@ -7,6 +7,7 @@ import { getEffectiveStats, getItem, getActiveEquipmentSetProgress, groupScore, 
 import { ITEM_CATEGORY_LABELS, ITEM_LEGAL_LABELS, itemCategory, itemLegalStatus, regionalMarketItems, REGIONAL_MARKET_NAMES, isMarketEligible, getEquipmentSet, getEquipmentSetCollectionProgress, craftRecipeForItem, dismantleYieldsForItem } from "@/lib/itemSystem";
 import { getReputation, useGameStore } from "@/lib/store";
 import { getRovanInvestigationView } from "@/lib/rovanInvestigation";
+import { LenaDocumentRegistry } from "@/components/LenaDocumentRegistry";
 import { buildNarrativeContext, getAvailableDialogueTopics, evaluateSideQuestChoice } from "@/lib/narrative";
 import { rewardPreview } from "@/lib/rewardEconomy";
 import { chapterCompletedCount, chapterIsMastered, chapterProgress, regionGateStatus } from "@/lib/campaign";
@@ -799,6 +800,7 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
     <p>{fn.description}</p>
     <button className="npc-function-open" onClick={()=>setOpen(v=>!v)}>{open?"Bezárom":"Megnyitom"} · {openLabel}</button>
     {open&&<div className="npc-function-workbench">
+      {npc.id==="lena" && fn.id==="fn-lena" && <LenaDocumentRegistry game={game} notify={notify} />}
       {npc.id==="rovan" && fn.id==="fn-rovan" && <section className="rovan-investigation-panel">
         <div className="function-section-head"><div><span>OPCIONÁLIS ŐRSÉGI ÜGY</span><strong>Az eltűnt adószállítmány</strong></div><small>{rovanCaseView.caseState==="closed"?"LEZÁRT ÜGY":rovanCaseView.caseState==="awaiting_sources"?"BIZONYÍTÉKRA VÁR":rovanCaseStatus==="open"?"NYITOTT ÜGY":"NINCS MEGNYITVA"}</small></div>
         <p>Rovan önkéntes segítséget kér. Ez az ügy a fő küldetéssortól független, és nem módosítja annak feltételeit vagy eredményeit.</p>
