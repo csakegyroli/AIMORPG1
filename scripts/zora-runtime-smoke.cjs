@@ -87,9 +87,14 @@ function stateOf(game) {
   return JSON.parse(JSON.stringify(state));
 }
 let actionSequence = 0;
-function call(game, target, actionId = `zora-test-action-${++actionSequence}`) {
-  const result = game.useNpcFunction("zora", "fn-zora", target, actionId);
-  return { result, game: render(), actionId };
+function currentPayloadPrice(game, target) {
+  const itemId = target.startsWith("buy:") ? target.slice(4) : "";
+  const item = ITEMS.find(candidate => candidate.id === itemId);
+  return item ? marketPrice(item.basePrice, game.marketDemand[item.id] ?? 0, game.relationships.zora ?? 0, game.equipment, npc.region, item.id) : -1;
+}
+function call(game, target, actionId = `zora-test-action-${++actionSequence}`, expectedPrice = currentPayloadPrice(game, target)) {
+  const result = game.useNpcFunction("zora", "fn-zora", target, actionId, expectedPrice);
+  return { result, game: render(), actionId, expectedPrice };
 }
 function unchanged(before, after, label) {
   assert.deepEqual(stateOf(after), before, label);
@@ -177,23 +182,31 @@ outcome = call(game, "buy:" + validItem.id);
 assert.equal(outcome.result.success, false, "Player outside Zora's region must be rejected");
 unchanged(snapshot, outcome.game, "Wrong player region must be state-neutral");
 
+// Receipt journal is versioned and bounded; the Store config uses a 128-receipt cap.
+const receiptEnvelope = JSON.parse(localStorageData.get("aimorpg-npc-transaction-receipts-v1"));
+assert.equal(receiptEnvelope.version, 1);
+assert.ok(Array.isArray(receiptEnvelope.receipts));
+assert.ok(receiptEnvelope.receipts.length <= 128);
+
 // Stable action ID: immediate retry returns the prior success and is state-neutral.
 resetClock();
 game = createStore();
 const replayActionId = "zora-action-replay-0001";
-outcome = call(game, "buy:" + validItem.id, replayActionId);
+outcome = call(game, "buy:" + validItem.id, replayActionId, replayPrice);
 assert.equal(outcome.result.success, true);
 const afterFirstPurchase = stateOf(outcome.game);
+const replayPrice = outcome.expectedPrice;
+const originalReplayMessage = outcome.result.message;
 const firstPurchaseGold = outcome.game.gold;
 const firstPurchaseCount = outcome.game.inventory.filter(item => item.itemId === validItem.id).length;
-const immediateDuplicate = call(outcome.game, "buy:" + validItem.id, replayActionId);
+const immediateDuplicate = call(outcome.game, "buy:" + validItem.id, replayActionId, replayPrice);
 assert.equal(immediateDuplicate.result.success, true, "Duplicate returns the original successful result");
-assert.match(immediateDuplicate.result.message, /Megvetted:/);
+assert.equal(immediateDuplicate.result.message, originalReplayMessage, "Duplicate must return the original transaction result");
 unchanged(afterFirstPurchase, immediateDuplicate.game, "Immediate duplicate must not mutate any state");
 
 // The exact same ID and payload remain duplicate after the former 500ms cooldown window.
 now += 501;
-const delayedDuplicate = call(immediateDuplicate.game, "buy:" + validItem.id, replayActionId);
+const delayedDuplicate = call(immediateDuplicate.game, "buy:" + validItem.id, replayActionId, replayPrice);
 assert.equal(delayedDuplicate.result.success, true);
 unchanged(afterFirstPurchase, delayedDuplicate.game, "Replay after 500ms must not mutate state");
 assert.equal(delayedDuplicate.game.gold, firstPurchaseGold);
@@ -218,7 +231,8 @@ assert.equal(outcome.result.success, true);
 snapshot = stateOf(outcome.game);
 const alternateItem = ITEMS.find(item => item.id !== validItem.id && fn.itemIds.includes(item.id) && isMarketEligible(item) && itemAvailableInRegion(item, npc.region));
 assert.ok(alternateItem, "A second valid Zora item is required for collision test");
-const itemCollision = call(outcome.game, "buy:" + alternateItem.id, collisionActionId);
+const alternatePrice = marketPrice(alternateItem.basePrice, outcome.game.marketDemand[alternateItem.id] ?? 0, outcome.game.relationships.zora ?? 0, outcome.game.equipment, npc.region, alternateItem.id);
+const itemCollision = call(outcome.game, "buy:" + alternateItem.id, collisionActionId, alternatePrice);
 assert.equal(itemCollision.result.success, false);
 assert.match(itemCollision.result.message, /ütközés/i);
 unchanged(snapshot, itemCollision.game, "Different item under the same action ID must be state-neutral");
@@ -233,7 +247,7 @@ assert.equal(outcome.result.success, true);
 snapshot = stateOf(outcome.game);
 const changedPrice = marketPrice(validItem.basePrice, outcome.game.marketDemand[validItem.id], outcome.game.relationships.zora, outcome.game.equipment, npc.region, validItem.id);
 assert.notEqual(changedPrice, initialPrice, "Fixture must produce a changed market price after demand changes");
-const priceCollision = call(outcome.game, "buy:" + validItem.id, priceCollisionActionId);
+const priceCollision = call(outcome.game, "buy:" + validItem.id, priceCollisionActionId, changedPrice);
 assert.equal(priceCollision.result.success, false);
 assert.match(priceCollision.result.message, /ütközés/i);
 unchanged(snapshot, priceCollision.game, "Changed price under the same action ID must be state-neutral");
@@ -278,7 +292,7 @@ assert.equal(retryAfterFailure.result.success, true, "Failed operation must not 
 // The UI persists one action ID per purchase intent and blocks synchronous duplicate submits.
 const uiSourceForReplay = fs.readFileSync(path.join(__dirname, "../src/components/GameClient.tsx"), "utf8");
 assert.match(uiSourceForReplay, /ZORA_PENDING_ACTIONS_KEY/);
-assert.match(uiSourceForReplay, /getZoraPurchaseActionId\(activeShop\.id\)/);
+assert.match(uiSourceForReplay, /getZoraPurchaseAction\(activeShop\.id,Math\.round\(shopPrice\(activeShop\)\)\)/);
 assert.match(uiSourceForReplay, /zoraPurchasePendingRef\.current/);
 // UI and Store both call the shared marketPrice function with the same six inputs.
 const storeSource = fs.readFileSync(path.join(__dirname, "../src/lib/store.ts"), "utf8");
