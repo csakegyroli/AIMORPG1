@@ -30,6 +30,7 @@ const hookHost = {
 const originalLoad = Module._load;
 Module._load = function(request, parent, isMain) {
   if (request === "react") return hookHost;
+  if (request === "react-dom") return { flushSync: callback => callback() };
   return originalLoad.call(this, request, parent, isMain);
 };
 require.extensions[".ts"] = (module, filename) => {
