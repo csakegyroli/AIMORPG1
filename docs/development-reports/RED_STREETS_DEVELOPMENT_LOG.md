@@ -235,6 +235,8 @@ The existing `discoveryLevelForNpc` rules are unchanged:
 
 The real NPC schedule/presence restrictions were exercised at world-hour 12 (available), outside authored hours (Vera at 20:00; Cador at 17:00), and with `missing` / `traveling` runtime statuses (unavailable).
 
+**Runtime finding requiring owner decision:** the current shared dialogue runtime still allows a previously seen non-secret topic (for example `vera:intro`) to be selected repeatedly, and each accepted turn adds trust +1, respect +1 and affection +1. The narrative test reached the existing secret threshold after 70 repeated intro turns. No relationship threshold or repeat policy was changed in this dispatch because the owner explicitly prohibited inventing relationship conditions. Decide separately whether repeated topic turns should continue to increase facets, or whether the existing dialogue design needs an owner-approved repeat/cooldown rule.
+
 ## 5. Actual dialogue state transition
 
 The former inline `speakNpc` implementation is now routed through the exported deterministic `speakNpcState` transition in `src/lib/store.ts`. The UI-facing `game.speakNpc` calls this same transition; it still checks current region and actual NPC presence, obtains topics from `getAvailableDialogueTopics`, and records the selected topic through `markDialogueTopicSeen`.
