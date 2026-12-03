@@ -968,11 +968,14 @@ export function useGameStore(): GameState {
       result = { success: true, message: havelCardGame.lastResult || "A lap kijátszva." };
       if (before.phase === "playing" && ["matchComplete", "challengeComplete"].includes(havelCardGame.phase) && havelCardGame.matchId) {
         const memoryTag = `havel-cardgame:match:${havelCardGame.matchId}`;
+        const outcome = havelCardGame.playerTricks === havelCardGame.havelTricks ? "döntetlen" : havelCardGame.playerTricks > havelCardGame.havelTricks ? "játékosgyőzelem" : "Havel győzelme";
+        const text = `A ${havelCardGame.matchNumber}. mérkőzés eredménye: ${outcome} (${havelCardGame.playerTricks}–${havelCardGame.havelTricks}). A kártyaklub nem adott és nem vont el pénzt vagy tapasztalatot.`;
         if (!s.worldMemories.some(memory => memory.tags.includes(memoryTag))) {
-          const outcome = havelCardGame.playerTricks === havelCardGame.havelTricks ? "döntetlen" : havelCardGame.playerTricks > havelCardGame.havelTricks ? "játékosgyőzelem" : "Havel győzelme";
-          const text = `A ${havelCardGame.matchNumber}. mérkőzés eredménye: ${outcome} (${havelCardGame.playerTricks}–${havelCardGame.havelTricks}). A kártyaklub nem adott és nem vont el pénzt vagy tapasztalatot.`;
           const memory = addMemory({ kind: "world", title: "Havel kártyaklubja", text, tags: ["havel-cardgame", memoryTag], importance: 2, at: stamp() });
           next = { ...next, worldMemories: [memory, ...next.worldMemories].slice(0, 160), journal: [{ id: memoryTag, kind: "system" as const, title: "Havel kártyaklubja", text, at: stamp() }, ...next.journal].slice(0, 80) };
+        }
+        if (!s.narrativeState.dynamic.events.some(event => event.tags.includes(memoryTag))) {
+          next = { ...next, narrativeState: recordDynamicEvent(next.narrativeState, { type: "world_flag", at: stamp(), npcId: "havel", region: "outskirts", tags: ["havel-cardgame", memoryTag], summary: text, importance: 2 }) };
         }
       }
       return next;
