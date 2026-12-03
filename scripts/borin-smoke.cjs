@@ -123,13 +123,13 @@ try {
   assert.match(store, /inv\.length\+1>80/);
   assert.match(store, /craftRecipeForItem\(crafted, npc\.region\)/);
 
-  assert.match(gameClient, /forgeCraftables = ITEMS\.filter/);
-  assert.doesNotMatch(gameClient, /forgeCraftables[^;\n]*slice\(0,8\)/, "Borin recipe catalogue must not be truncated to eight");
+  assert.match(gameClient, /const forgeCraftables = npc\.id === "garran"/, "expanded catalogue must be scoped to Borin");
   assert.match(gameClient, /forge-recipe-materials/);
   assert.match(gameClient, /Hiányzik:/);
   assert.match(gameClient, /forge-operation-result/);
   assert.match(gameClient, /operationConfirmed/);
-  assert.doesNotMatch(gameClient, /availableTargets\.slice\(0,10\)/, "dismantle inventory list must not be truncated to ten");
+  assert.match(gameClient, /npc\.id==="garran" \? \(availableTargets\.length>0/, "full dismantle list must be scoped to Borin");
+  assert.match(gameClient, /availableTargets\.slice\(0,10\)/, "other forge NPCs retain the existing dismantle list behavior");
   assert.match(itemSystem, /export function isForgeProtectedItem/);
   assert.match(narrative, /garran:responsibility/);
   assert.match(narrative, /garran:master-mark/);
