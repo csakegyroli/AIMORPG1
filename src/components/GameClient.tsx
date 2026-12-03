@@ -18,7 +18,7 @@ import { EyeEntity, EyeMark } from "@/components/EyeEntity";
 import { NPC_PORTRAIT_ART, REGION_ART, districtArtFor, itemArtFor, itemArtKindFor } from "@/lib/visualAssets";
 import { API_BASE, apiJson, errorMessage } from "@/lib/clientApi";
 import type { GameState } from "@/lib/store";
-import type { AvatarId, EquipmentSlot, ItemDefinition, QuestDefinition, RegionId, ViewId } from "@/lib/types";
+import type { AvatarId, EquipmentSlot, ItemDefinition, QuestDefinition, QuestRequirement, RegionId, ViewId } from "@/lib/types";
 
 const navGroups: { id: string; label: string; items: { id: ViewId; icon: string; label: string }[] }[] = [
   { id: "kingdom", label: "A királyság", items: [
