@@ -146,3 +146,19 @@ The two main-only commits modify only `docs/OUTSKIRTS_PHASE1_SHARED_ARCHITECTURE
 - Updated the workflow so production build runs with `if: always()`, allowing its result to be collected even when the baseline type-check errors remain. A new workflow run is required for the final build result.
 
 **Current verified test status:** focused Rovan smoke PASS; full npm test PASS; TypeScript lint FAIL on pre-existing GameClient errors; production build pending a workflow run with the always-run build step.
+
+
+### Final CI result — run 47074397076 (2026-12-03)
+
+**Validated commit:** `46365bc43b4dbef1ba6a27dca41cb13620365b9f`
+
+| Check | Result | Detail |
+|---|---|---|
+| Focused Rovan smoke | PASS | Rovan state, route requirements, missing references and UI guards passed |
+| Full `npm test` | PASS | Includes project smoke/security/visual suites and `rovan-smoke.cjs` |
+| `npm run lint` | FAIL | Existing TypeScript errors in `GameClient.tsx` lines 413–414, 421–422, 677–678 |
+| `npm run build` | FAIL | Next optimized compilation succeeded; TypeScript validation then failed on the same errors |
+
+The failing TypeScript expressions at the cited lines were compared with the current `main` version and are already present there; no Rovan code introduced those expressions. They were deliberately not changed in this NPC-scoped work package. The workflow now executes build even after lint failure, so both results are visible. No green build/lint claim is made.
+
+**Current validation conclusion:** Rovan-specific smoke and the full npm test suite pass. Project-wide type-check and production build remain blocked by the pre-existing GameClient typing errors above. Rovan's actual evidence resolution remains blocked by missing shared source runtimes; no outcome/reward/closure is claimed.
