@@ -1686,3 +1686,19 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .capital-world-hero-seal .eye-entity--compact{width:60px;height:40px;}
 }
 @media(prefers-reduced-motion:reduce){.eye-entity-gaze{transition:none!important;transform:translate(-50%,-50%)!important}.eye-entity-pupil{box-shadow:none!important}}
+
+
+/* Borin Phase 2 — full recipe catalogue and material readiness */
+.forge-recipe-detail{min-width:0;display:grid;gap:8px}
+.forge-recipe-materials{display:grid;gap:5px;margin-top:8px}
+.forge-material-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:6px 8px;border:1px solid rgba(255,255,255,.08);background:rgba(0,0,0,.18);font-size:9px}
+.forge-material-row strong{font-variant-numeric:tabular-nums;color:#e3d2b2}
+.forge-material-row small{font-size:8px}
+.forge-material-row.is-ready small{color:#7fbd91}
+.forge-material-row.is-missing{border-color:rgba(185,65,65,.4);background:rgba(185,65,65,.08)}
+.forge-material-row.is-missing small{color:#e18b82}
+.forge-empty-state{padding:14px;border:1px dashed rgba(190,155,91,.28);color:#9e9587;font-size:10px;text-align:center}
+.forge-operation-result{margin-top:10px;padding:10px 12px;border:1px solid rgba(255,255,255,.12);background:rgba(0,0,0,.22);font-size:10px;line-height:1.5}
+.forge-operation-result.is-success{border-color:rgba(62,155,100,.5);color:#a7d6b2}
+.forge-operation-result.is-error{border-color:rgba(185,65,65,.5);color:#e3a09a}
+@media(max-width:900px){.forge-material-row{grid-template-columns:1fr auto}.forge-material-row small{grid-column:1/-1}.forge-recipe-detail{grid-column:1/-1}}
