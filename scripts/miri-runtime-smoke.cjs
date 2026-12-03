@@ -48,7 +48,7 @@ const helpers = {
 };
 
 const npc = { region: "outskirts", district: "redStreets" };
-const fn = { id: "fn-miri", title: "Információs hálózat", description: "Authored Miri function" };
+const fn = { id: "fn-miri", kind: "rumor", title: "Információs hálózat", description: "Authored Miri function" };
 const freshState = (inventory = [], seen = {}) => ({
   inventory,
   gold: 123,
