@@ -270,6 +270,24 @@ function buildSetItems(): ItemDefinition[] {
 export const SET_ITEMS: ItemDefinition[] = buildSetItems();
 export const ITEMS: ItemDefinition[] = [...BASE_ITEMS, ...SET_ITEMS, ...EXPANSION_ITEMS];
 
+// Registry metadata is limited to facts explicitly present in authored item data.
+// Unknown issuer, issue and seal fields remain null rather than being inferred.
+export const LENA_DOCUMENT_SOURCES: import("./types").LenaDocumentSource[] = [
+  { documentId: "lena-doc-street-map", itemId: "streetMap", issuer: null, sourceReference: "authored-item:streetMap", issueData: null, sealIdentifier: null, rovanCaseEligible: false },
+  { documentId: "lena-doc-watch-seal", itemId: "watchSeal", issuer: null, sourceReference: "authored-item:watchSeal", issueData: null, sealIdentifier: null, rovanCaseEligible: false },
+  { documentId: "lena-doc-match-ledger", itemId: "matchLedger", issuer: null, sourceReference: "authored-item:matchLedger", issueData: null, sealIdentifier: null, rovanCaseEligible: false },
+  { documentId: "lena-doc-sealed-ledger", itemId: "sealedLedger", issuer: null, sourceReference: "authored-item:sealedLedger", issueData: null, sealIdentifier: null, rovanCaseEligible: false },
+  { documentId: "lena-doc-guild-permit", itemId: "guildPermit", issuer: null, sourceReference: "authored-item:guildPermit", issueData: null, sealIdentifier: null, rovanCaseEligible: false },
+  { documentId: "lena-doc-black-ledger-fragment", itemId: "blackCoinLedgerFragment", issuer: null, sourceReference: "authored-item:blackCoinLedgerFragment", issueData: null, sealIdentifier: "fekete szegélyű jel", rovanCaseEligible: false },
+  { documentId: "lena-doc-promissory-note", itemId: "promissoryNote", issuer: null, sourceReference: "authored-item:promissoryNote", issueData: null, sealIdentifier: null, rovanCaseEligible: false },
+  { documentId: "lena-doc-patron-invitation", itemId: "patronInvitation", issuer: null, sourceReference: "authored-item:patronInvitation", issueData: null, sealIdentifier: null, rovanCaseEligible: false },
+  { documentId: "lena-doc-debt-marker", itemId: "debtMarker", issuer: null, sourceReference: "authored-item:debtMarker", issueData: null, sealIdentifier: null, rovanCaseEligible: false },
+  { documentId: "lena-doc-court-invitation", itemId: "courtInvitation", issuer: null, sourceReference: "authored-item:courtInvitation", issueData: null, sealIdentifier: null, rovanCaseEligible: false },
+  { documentId: "lena-doc-royal-archive-copy", itemId: "royalArchiveCopy", issuer: null, sourceReference: "authored-item:royalArchiveCopy", issueData: null, sealIdentifier: null, rovanCaseEligible: false },
+  { documentId: "lena-doc-navigator-chart", itemId: "navigatorChart", issuer: null, sourceReference: "authored-item:navigatorChart", issueData: null, sealIdentifier: null, rovanCaseEligible: false },
+  { documentId: "lena-doc-royal-transit-pass", itemId: "royalTransitPass", issuer: null, sourceReference: "authored-item:royalTransitPass", issueData: null, sealIdentifier: null, rovanCaseEligible: false },
+];
+
 
 export const NPCS: NpcDefinition[] = [
   { id: "miri", name: "Miri", role: "Sikátorok hírvivője", region: "outskirts", district: "redStreets", location: "Keskeny Udvar", service: "Információ, utcai közvetítés", routine: "Aki keres valakit, előbb-utóbb hozzá jut el.", startHour: 16, endHour: 2, short: "Miri mindenkit ismer, aki valaha egy rossz kapualjban próbált szerencsét.", color: "#8d3d5a", avatarSrc: "/assets/npc-miri.webp", nightShift: true },
