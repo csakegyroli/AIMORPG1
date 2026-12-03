@@ -10,7 +10,7 @@ import { isMarketEligible, isSellable, itemAvailableInRegion, itemLegalStatus, i
 import type { AvatarId, EquipmentSlot, GmMessage, InventoryItem, ItemId, JournalEntry, NpcId, QuestChoice, QuestDefinition, QuestId, QuestStatus, RegionId, ReputationBreakdown, Stats, TemporaryItemBuff, TemporaryStatBuff, StatId } from "./types";
 import { addMemory, applyFacetDelta, createFacetDelta, createInitialNpcRuntime, createInitialPlayerIdentity, createInitialRelationshipFacets, identityDeltaForChoice, mergeIdentity, relationshipAggregate, stateForRelationship, npcIsPresent as npcRuntimePresent, type NpcRuntimeMap, type PlayerIdentityState, type RelationshipFacetMap, type WorldMemory } from "./simulation";
 import { deriveRegionAccess } from "./campaign";
-import { applyShipmentLineAction, createEmptyShipmentState, createInitialShipmentState, createShipment, normalizeShipmentState, type ShipmentAction, type ShipmentBucket } from "./shipmentService";
+import { applyShipmentLineAction, createEmptyShipmentState, createInitialShipmentState, createShipment, migrateShipmentState, type ShipmentAction, type ShipmentBucket } from "./shipmentService";
 import { eyeIdentityObservation, eyeQuestObservation, eyeRelationshipObservation, eyeTravelObservation } from "./eye";
 import { createInitialNarrativeState, recordDynamicEvent, sanitizeNarrativeState, syncNarrativeDirector, buildNarrativeContext, tickNarrativeRuntime, buildDialogueContext, getAvailableDialogueTopics, markDialogueTopicSeen, activateSideQuest, resolveSideQuestRuntime, evaluateSideQuestChoice, type NarrativeState } from "./narrative";
 
@@ -243,7 +243,7 @@ function loadInitial(): GameData {
     return {
       ...base,
       saveVersion: 7,
-      shipments: parsed.saveVersion === 6 || typeof parsed.saveVersion !== "number" || parsed.saveVersion < 7 ? createEmptyShipmentState() : normalizeShipmentState(parsed.shipments, ITEMS.map(item => item.id)),
+      shipments: migrateShipmentState(parsed.saveVersion, parsed.shipments, ITEMS.map(item => item.id)),
       name,
       avatarId,
       level: Math.round(clamp(parsed.level, 1, 100, base.level)),
