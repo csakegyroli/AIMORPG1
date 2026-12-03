@@ -37,7 +37,7 @@ test("Damar warehouse accept + hold custody persists across reload without chang
   // Capture the player's state through the rendered inventory UI and the persisted
   // player save. Shipment actions must never alter either inventory or gold.
   await page.getByRole("button", { name: "Felszerelés és táska", exact: true }).click();
-  const initialCurrency = await page.locator(".currency-card").first().innerText();
+  const initialCurrency = await page.locator(".currency-card strong").first().innerText();
   const initialBagCount = await page.locator(".bag-panel .panel-head span").innerText();
   const initialVisibleItems = await page.locator(".item-grid .item-tile:not(.empty)").allTextContents();
   const initialSave = await readSavedPlayerState(page);
@@ -100,7 +100,7 @@ test("Damar warehouse accept + hold custody persists across reload without chang
 
   await page.getByRole("button", { name: "Bezárás", exact: true }).click();
   await page.getByRole("button", { name: "Felszerelés és táska", exact: true }).click();
-  await expect(page.locator(".currency-card").first()).toContainText(initialCurrency);
+  await expect(page.locator(".currency-card strong").first()).toHaveText(initialCurrency);
   await expect(page.locator(".bag-panel .panel-head span")).toHaveText(initialBagCount);
   expect(await page.locator(".item-grid .item-tile:not(.empty)").allTextContents()).toEqual(initialVisibleItems);
 });
