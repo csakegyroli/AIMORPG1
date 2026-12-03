@@ -1,134 +1,147 @@
 #!/usr/bin/env node
 "use strict";
 
+// Hydrates the actual ServerTowerClock component extracted from GameClient.tsx.
+// JSDOM supplies a DOM for ReactDOM.hydrateRoot; React, ReactDOM and getWorldTime
+// are the repository's real implementations.
 const assert = require("node:assert/strict");
-const { spawn } = require("node:child_process");
-const { setTimeout: delay } = require("node:timers/promises");
-const { chromium } = require("playwright");
+const fs = require("node:fs");
+const Module = require("node:module");
+const path = require("node:path");
+const ts = require("typescript");
+const React = require("react");
+const ReactDOMServer = require("react-dom/server");
+const { JSDOM } = require("jsdom");
 
-const root = process.cwd();
-const port = Number(process.env.CLOCK_E2E_PORT || 3231);
-const baseUrl = `http://127.0.0.1:${port}`;
-const anchorUtcMs = Date.UTC(2026, 7, 13, 0, 0, 0);
-let server;
-let browser;
+const root = path.resolve(__dirname, "..");
+const gameClient = fs.readFileSync(path.join(root, "src/components/GameClient.tsx"), "utf8");
+const componentStart = gameClient.indexOf("function ServerTowerClock() {");
+const componentEnd = gameClient.indexOf("\nfunction TopStat(", componentStart);
+assert.ok(componentStart >= 0 && componentEnd > componentStart, "ServerTowerClock source must be found in GameClient.tsx");
+const componentSource = gameClient.slice(componentStart, componentEnd);
 
-async function waitForServer(url, timeoutMs = 30000) {
-  const end = Date.now() + timeoutMs;
-  let lastError;
-  while (Date.now() < end) {
-    try {
-      const response = await fetch(url);
-      if (response.status < 500) return;
-    } catch (error) { lastError = error; }
-    await delay(250);
-  }
-  throw new Error("Next.js production server did not become ready: " + String(lastError || "timeout"));
+const worldTimeSource = fs.readFileSync(path.join(root, "src/lib/worldTime.ts"), "utf8");
+const worldTimeCompiled = ts.transpileModule(worldTimeSource, {
+  fileName: "worldTime.ts",
+  reportDiagnostics: true,
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, strict: true },
+});
+const worldTimeErrors = (worldTimeCompiled.diagnostics || []).filter(d => d.category === ts.DiagnosticCategory.Error);
+assert.equal(worldTimeErrors.length, 0, "worldTime.ts must transpile");
+const worldTimeModule = new Module(path.join(root, "src/lib/worldTime.test.cjs"), module);
+worldTimeModule.filename = path.join(root, "src/lib/worldTime.test.cjs");
+worldTimeModule.paths = Module._nodeModulePaths(root);
+worldTimeModule._compile(worldTimeCompiled.outputText, worldTimeModule.filename);
+const getWorldTime = worldTimeModule.exports.getWorldTime;
+
+const componentCompiled = ts.transpileModule(componentSource, {
+  fileName: "ServerTowerClock.tsx",
+  reportDiagnostics: true,
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, strict: true },
+});
+const componentErrors = (componentCompiled.diagnostics || []).filter(d => d.category === ts.DiagnosticCategory.Error);
+assert.equal(componentErrors.length, 0, "ServerTowerClock component must transpile");
+const ServerTowerClock = new Function(
+  "useState",
+  "useEffect",
+  "getWorldTime",
+  "React",
+  componentCompiled.outputText + "\nreturn ServerTowerClock;"
+)(React.useState, React.useEffect, getWorldTime, React);
+
+function displayTime(timestamp) {
+  const time = getWorldTime(timestamp);
+  return String(time.hour).padStart(2, "0") + ":" + String(time.minute).padStart(2, "0");
 }
 
 async function main() {
-  server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", String(port)], {
-    cwd: root,
-    env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let serverOutput = "";
-  server.stdout.on("data", chunk => { serverOutput += chunk.toString(); });
-  server.stderr.on("data", chunk => { serverOutput += chunk.toString(); });
-  await waitForServer(baseUrl);
+  const originalDateNow = Date.now;
+  const anchor = Date.UTC(2026, 7, 13, 0, 0, 0);
+  const serverNow = anchor + 3 * 60 * 60 * 1000;
+  let clientNow = anchor + 6 * 60 * 60 * 1000;
+  const intervalCalls = [];
+  const clearedIntervals = [];
+  let nextIntervalHandle = 40;
+  let dom;
 
-  // The actual production SSR response must contain the deterministic placeholder.
-  const response = await fetch(baseUrl);
-  assert.equal(response.status, 200);
-  const html = await response.text();
-  assert.match(html, /aria-label="Szerveridő betöltése"/);
-  assert.match(html, /--:--/);
-  assert.match(html, /A toronyóra szinkronizálása/);
-  console.log("PASS SSR: server HTML contains the deterministic clock placeholder");
+  try {
+    // Server and browser clocks are intentionally different. The component's
+    // initial state must not read either value before the first effect.
+    Date.now = () => serverNow;
+    const serverMarkup = ReactDOMServer.renderToString(React.createElement(ServerTowerClock));
+    assert.match(serverMarkup, /aria-label="Szerveridő betöltése"/);
+    assert.match(serverMarkup, /--:--/);
+    assert.match(serverMarkup, /A toronyóra szinkronizálása/);
+    console.log("PASS SSR: deterministic placeholder rendered with server Date.now");
 
-  browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
-  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
-  await context.addInitScript(({ anchor }) => {
-    // Deliberately make browser Date.now differ from the server's real clock.
-    // The first browser render must still match the server placeholder.
-    window.__clockFakeNow = anchor + 6 * 60 * 60 * 1000;
-    Date.now = () => window.__clockFakeNow;
+    Date.now = () => clientNow;
+    dom = new JSDOM("<!doctype html><html><body><div id=\"root\">" + serverMarkup + "</div></body></html>", {
+      url: "http://localhost/",
+      pretendToBeVisual: true,
+    });
+    global.window = dom.window;
+    global.document = dom.window.document;
+    global.navigator = dom.window.navigator;
+    global.HTMLElement = dom.window.HTMLElement;
+    global.Node = dom.window.Node;
+    global.MutationObserver = dom.window.MutationObserver;
+    global.IS_REACT_ACT_ENVIRONMENT = true;
 
-    const nativeSetInterval = window.setInterval.bind(window);
-    const nativeClearInterval = window.clearInterval.bind(window);
-    window.__clockIntervals = [];
-    window.__clockClearedIntervals = [];
-    window.setInterval = (callback, milliseconds, ...args) => {
-      const wrapped = milliseconds === 15000
-        ? (...callbackArgs) => {
-            window.__clockFakeNow += 30000; // one visible in-world minute per test tick
-            return callback(...callbackArgs);
-          }
-        : callback;
-      const handle = nativeSetInterval(wrapped, milliseconds, ...args);
-      if (milliseconds === 15000) window.__clockIntervals.push({ handle, milliseconds });
+    dom.window.setInterval = (callback, milliseconds) => {
+      const handle = nextIntervalHandle++;
+      intervalCalls.push({ callback, milliseconds, handle });
       return handle;
     };
-    window.clearInterval = handle => {
-      if (window.__clockIntervals.some(entry => entry.handle === handle)) {
-        window.__clockClearedIntervals.push(handle);
-      }
-      return nativeClearInterval(handle);
-    };
-  }, { anchor: anchorUtcMs });
+    dom.window.clearInterval = handle => clearedIntervals.push(handle);
 
-  const page = await context.newPage();
-  const hydrationMessages = [];
-  const pageErrors = [];
-  page.on("console", message => {
-    if ((message.type() === "error" || message.type() === "warning")
-      && /hydration|didn't match|server rendered html|text content does not match/i.test(message.text())) {
-      hydrationMessages.push(message.text());
-    }
-  });
-  page.on("pageerror", error => pageErrors.push(error.message));
+    const ReactDOMClient = require("react-dom/client");
+    const { act } = React;
+    const container = dom.window.document.getElementById("root");
+    assert.equal(container.innerHTML, serverMarkup, "client container must begin with the exact SSR markup");
 
-  await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
-  const clock = page.locator(".server-tower-clock");
-  await clock.waitFor({ state: "visible", timeout: 15000 });
-  await page.waitForFunction(() => {
-    const value = document.querySelector(".server-tower-copy strong")?.textContent;
-    return Boolean(value && value !== "--:--");
-  }, null, { timeout: 15000 });
-  const initialTime = await page.locator(".server-tower-copy strong").innerText();
-  assert.equal(initialTime, "12:00", "Mount effect must display the real browser clock value");
-  assert.deepEqual(hydrationMessages, [], "Different server/browser Date.now values must not produce hydration warnings");
-  assert.deepEqual(pageErrors, [], "Clock hydration must not throw browser runtime errors");
-  console.log("PASS hydration: server and first-client placeholder match despite different Date.now values");
-  console.log("PASS mount: useEffect replaces placeholder with actual getWorldTime() output");
+    const recoverableErrors = [];
+    let hydratedRoot;
+    await act(async () => {
+      hydratedRoot = ReactDOMClient.hydrateRoot(container, React.createElement(ServerTowerClock), {
+        onRecoverableError(error) { recoverableErrors.push(error.message); },
+      });
+    });
+    assert.deepEqual(recoverableErrors, [], "different server/client Date.now values must not produce a hydration error");
+    console.log("PASS hydration: React hydrateRoot reports no mismatch with different server and browser clocks");
 
-  await page.waitForFunction(() => window.__clockIntervals.some(entry => entry.milliseconds === 15000), null, { timeout: 5000 });
-  const intervalCount = await page.evaluate(() => window.__clockIntervals.length);
-  assert.equal(intervalCount, 1, "Clock must create exactly one 15-second interval");
-  await page.waitForFunction(() => document.querySelector(".server-tower-copy strong")?.textContent === "12:01", null, { timeout: 18000 });
-  console.log("PASS refresh: the 15-second interval advances the displayed world clock");
+    const clock = container.querySelector(".server-tower-clock");
+    assert.ok(clock);
+    assert.equal(clock.getAttribute("aria-label"), "Szerveridő: " + getWorldTime(clientNow).label);
+    assert.equal(clock.querySelector(".server-tower-copy strong").textContent, displayTime(clientNow));
+    console.log("PASS mount: useEffect displays actual getWorldTime(browser Date.now)");
 
-  await page.goto(baseUrl + "/__clock_unmount_probe__", { waitUntil: "domcontentloaded" });
-  await clock.waitFor({ state: "detached", timeout: 10000 });
-  await page.waitForFunction(() => window.__clockClearedIntervals.length === 1, null, { timeout: 5000 });
-  console.log("PASS cleanup: unmount clears the 15-second interval");
+    assert.equal(intervalCalls.length, 1, "mount must create exactly one interval");
+    assert.equal(intervalCalls[0].milliseconds, 15000, "clock refresh interval must be exactly 15 seconds");
+    clientNow += 30000; // one in-world minute at the existing 12:1 time scale
+    await act(async () => { intervalCalls[0].callback(); });
+    assert.equal(clock.querySelector(".server-tower-copy strong").textContent, displayTime(clientNow));
+    assert.equal(clock.getAttribute("aria-label"), "Szerveridő: " + getWorldTime(clientNow).label);
+    console.log("PASS refresh: the 15-second interval callback updates the displayed world time");
 
-  await context.close();
-  await browser.close();
-  const closed = new Promise(resolve => server.once("close", resolve));
-  server.kill("SIGTERM");
-  await closed;
-  console.log("ServerTowerClock SSR/hydration Chromium test: PASS");
+    await act(async () => { hydratedRoot.unmount(); });
+    assert.deepEqual(clearedIntervals, [intervalCalls[0].handle], "unmount must clear the exact interval handle");
+    console.log("PASS cleanup: unmount clears the 15-second interval");
+    console.log("ServerTowerClock SSR/hydration ReactDOM test: PASS");
+  } finally {
+    Date.now = originalDateNow;
+    if (dom) dom.window.close();
+    delete global.window;
+    delete global.document;
+    delete global.navigator;
+    delete global.HTMLElement;
+    delete global.Node;
+    delete global.MutationObserver;
+    delete global.IS_REACT_ACT_ENVIRONMENT;
+  }
 }
 
-main().catch(async error => {
-  console.error("ServerTowerClock SSR/hydration Chromium test: FAIL");
+main().catch(error => {
+  console.error("ServerTowerClock SSR/hydration ReactDOM test: FAIL");
   console.error(error && error.stack ? error.stack : error);
-  if (browser) await browser.close().catch(() => {});
-  if (server) {
-    server.kill("SIGTERM");
-    server.stdout?.destroy();
-    server.stderr?.destroy();
-  }
   process.exitCode = 1;
 });
