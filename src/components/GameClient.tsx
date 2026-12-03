@@ -895,6 +895,7 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
         <div className="function-item-detail">
           <div><span>NYOMMINŐSÉG</span><h4>{miriLeadRegistered ? miriLeadQualityLabel : "Nincs még felvett nyom"}</h4>
             <p>{!miriLeadRegistered ? "Előbb egy valódi bizonyítékot kell felvenned a jegyzékbe." : miriLeadQuality === 0 ? "A tárgy létezik, de a források még nem erősítették meg a jel ismétlődését." : miriLeadQuality === 1 ? "Egy független személyes forrás alátámasztja a mintát. A második beszámoló még hiányzik." : "Vera személyes észlelése és Cador könyvelési emléke egymástól függetlenül ugyanarra a mintára mutat. A nyom ellenőrzötté vált."}</p>
+            <small>Ellentmondó forrás: a jelenlegi mentésben nincs ilyen rögzítve; ezért nem jelenítünk meg kitalált cáfolatot.</small>
             <small>Vera: {veraSourceKnown ? "feltárt személyes forrás" : "még nem feltárt"} · Cador: {cadorSourceKnown ? "feltárt könyvelési forrás" : "még nem feltárt"} · Rovan: külön őrségi szál, nem megerősítő forrás.</small>
           </div>
         </div>
