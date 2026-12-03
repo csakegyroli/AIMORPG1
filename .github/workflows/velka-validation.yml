@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: velka-validation-\${{ github.ref }}
+  group: velka-validation-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -32,7 +32,7 @@ jobs:
       - name: Checkout exact branch commit
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.sha }}
+          ref: ${{ github.sha }}
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
