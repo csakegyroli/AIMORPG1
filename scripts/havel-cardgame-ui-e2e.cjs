@@ -49,6 +49,7 @@ async function seedSave(page) {
     state.regionAccess = { ...state.regionAccess, outskirts: true };
     state.npcStates.havel = { status: "normal", updatedAt: new Date().toISOString(), note: "Havel card game E2E fixture" };
     localStorage.setItem(key, JSON.stringify(state));
+    localStorage.setItem("aimorpg-prologue-seen-v1", "1");
   }, SAVE_KEY);
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.locator("nav.nav-list").waitFor({ state: "visible", timeout: 30000 });
