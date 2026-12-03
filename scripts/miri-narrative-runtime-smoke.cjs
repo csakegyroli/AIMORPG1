@@ -21,7 +21,7 @@ require.extensions[".ts"] = (module, filename) => {
 
 const root = path.resolve(__dirname, "..");
 const { NPCS, NPC_STORIES } = require(path.join(root, "src/lib/content.ts"));
-const { createInitialNarrativeState, buildNarrativeContext, getAvailableDialogueTopics } = require(path.join(root, "src/lib/narrative.ts"));
+const { createInitialNarrativeState, buildNarrativeContext, getAvailableDialogueTopics, sanitizeNarrativeState } = require(path.join(root, "src/lib/narrative.ts"));
 const { createInitialPlayerIdentity, createInitialRelationshipFacets, createInitialNpcRuntime } = require(path.join(root, "src/lib/simulation.ts"));
 const { speakNpcState, hasRevealedNpcSecret } = require(path.join(root, "src/lib/store.ts"));
 
@@ -98,27 +98,36 @@ function revealThroughActualDialogue(initial, npcId) {
   let state = initial;
   const secretId = npcId + ":secret";
   const introId = npcId + ":intro";
+  // Seed the already-earned relationship immediately below the authored
+  // secret gate; the real intro interaction supplies the final +1/+1/+1.
+  state = {
+    ...state,
+    relationshipFacets: { ...state.relationshipFacets, [npcId]: { ...state.relationshipFacets[npcId], trust: 69, affection: 54 } },
+  };
   const initialTopics = getAvailableDialogueTopics(contextFor(state, 12), npcId, 1000);
   assert.ok(initialTopics.some((topic) => topic.id === introId), npcId + " intro should be available at the real NPC location/time");
   assert.ok(!initialTopics.some((topic) => topic.id === secretId), npcId + " secret must be locked initially");
 
-  for (let turn = 0; turn < 69; turn += 1) {
-    const topics = getAvailableDialogueTopics(contextFor(state, 12), npcId, 2000 + turn * 1000);
-    assert.ok(!topics.some((topic) => topic.id === secretId), npcId + " secret must remain locked below trust 70");
-    const spoken = speakNpcState(state, npcId, introId, 2000 + turn * 1000, 12);
-    assert.equal(spoken.result.success, true);
-    state = spoken.state;
-  }
-  assert.equal(state.relationshipFacets[npcId].trust, 69);
-  assert.equal(state.relationshipFacets[npcId].affection, 69);
-  assert.ok(!getAvailableDialogueTopics(contextFor(state, 12), npcId, 80000).some((topic) => topic.id === secretId));
-
-  const finalIntro = speakNpcState(state, npcId, introId, 81000, 12);
-  assert.equal(finalIntro.result.success, true);
-  state = finalIntro.state;
+  const firstIntro = speakNpcState(state, npcId, introId, 2000, 12);
+  assert.equal(firstIntro.result.success, true);
+  state = firstIntro.state;
   assert.equal(state.relationshipFacets[npcId].trust, 70);
-  assert.equal(state.relationshipFacets[npcId].affection, 70);
-  assert.ok(getAvailableDialogueTopics(contextFor(state, 12), npcId, 82000).some((topic) => topic.id === secretId), npcId + " secret should become available at the authored threshold");
+  assert.equal(state.relationshipFacets[npcId].affection, 55);
+  assert.ok(getAvailableDialogueTopics(contextFor(state, 12), npcId, 3000).some((topic) => topic.id === secretId), npcId + " secret should become available at the authored threshold");
+
+  const repeatIntro = speakNpcState(state, npcId, introId, 4000, 12);
+  assert.equal(repeatIntro.result.success, true);
+  assert.equal(repeatIntro.state.relationshipFacets[npcId].trust, 70, "repeated intro must not award trust");
+  assert.equal(repeatIntro.state.relationshipFacets[npcId].respect, state.relationshipFacets[npcId].respect, "repeated intro must not award respect");
+  assert.equal(repeatIntro.state.relationshipFacets[npcId].affection, 55, "repeated intro must not award affection");
+  state = repeatIntro.state;
+
+  const reloaded = { ...JSON.parse(JSON.stringify(state)), narrativeState: sanitizeNarrativeState(JSON.parse(JSON.stringify(state.narrativeState))) };
+  const afterReload = speakNpcState(reloaded, npcId, introId, 5000, 12);
+  assert.equal(afterReload.state.relationshipFacets[npcId].trust, 70, "reload must preserve intro idempotency");
+  assert.equal(afterReload.state.relationshipFacets[npcId].respect, state.relationshipFacets[npcId].respect);
+  assert.equal(afterReload.state.relationshipFacets[npcId].affection, 55);
+  state = afterReload.state;
 
   const secret = speakNpcState(state, npcId, secretId, 83000, 12);
   assert.equal(secret.result.success, true);
@@ -177,6 +186,23 @@ for (const [npcId, absentHour] of [["vera", 20], ["cador", 17]]) {
   const memoryOnly = makeState();
   memoryOnly.worldMemories.push({ id: "fake", npcId: "vera", kind: "npc", tags: ["dialogue", "secret"] });
   assert.equal(hasRevealedNpcSecret(memoryOnly, "vera"), false);
+}
+
+// One-time intro reward, including reload persistence and interrupted attempts.
+{
+  const initial = makeState();
+  const failed = speakNpcState(initial, "vera", "vera:intro", 1000, 20);
+  assert.equal(failed.result.success, false);
+  assert.deepEqual(failed.state, initial, "unavailable/aborted dialogue must not persist a reward or seen flag");
+
+  const first = speakNpcState(initial, "vera", "vera:intro", 2000, 12);
+  assert.equal(first.result.success, true);
+  for (const facet of ["trust", "respect", "affection"]) assert.equal(first.state.relationshipFacets.vera[facet], 1);
+  const repeated = speakNpcState(first.state, "vera", "vera:intro", 3000, 12);
+  for (const facet of ["trust", "respect", "affection"]) assert.equal(repeated.state.relationshipFacets.vera[facet], 1, "same intro must not repeat " + facet);
+  const reloaded = { ...JSON.parse(JSON.stringify(repeated.state)), narrativeState: sanitizeNarrativeState(JSON.parse(JSON.stringify(repeated.state.narrativeState))) };
+  const afterReload = speakNpcState(reloaded, "vera", "vera:intro", 4000, 12);
+  for (const facet of ["trust", "respect", "affection"]) assert.equal(afterReload.state.relationshipFacets.vera[facet], 1, "reload must preserve one-time " + facet);
 }
 
 // Real 0 -> 1 -> 2 quality progression from actual store speakNpc path.
