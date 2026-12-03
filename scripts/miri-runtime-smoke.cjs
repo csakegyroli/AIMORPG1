@@ -26,7 +26,11 @@ const executeRumor = new Function(
     let next = { ...s };
     let result = { success: false, message: "not executed" };
     const { stamp, addMemory, itemById, entry, gm, applyFacetDelta, relationshipAggregate, stateForRelationship } = helpers;
-    ${body}
+    switch (fn.kind) {
+      case "rumor": {
+        ${body}
+      }
+    }
     return { state: next, result };
   `
 );
