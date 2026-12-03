@@ -577,7 +577,7 @@ export function useGameStore(): GameState {
       const selectedId = targetId.slice(4);
       const item = ITEMS.find(candidate => candidate.id === selectedId);
       const currentPrice = item
-        ? marketPrice(item.basePrice, data.marketDemand[item.id] ?? 0, data.relationships.zora ?? 0, data.equipment, "market", item.id)
+        ? marketPrice(item.basePrice, data.marketDemand[item.id] ?? 0, data.relationships.zora ?? 0, data.equipment, npc?.region ?? "market", item.id)
         : -1;
       const payloadPrice = typeof expectedPrice === "number" && Number.isFinite(expectedPrice) ? expectedPrice : currentPrice;
       const fingerprint = JSON.stringify({ version:1, npcId, functionId, itemId:selectedId, price:payloadPrice, region:npc?.region ?? "unknown" });
