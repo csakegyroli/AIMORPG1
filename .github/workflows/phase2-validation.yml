@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - workshop/phase-2-borin
+      - workshop/phase-2-velka
   pull_request:
     branches:
       - main
