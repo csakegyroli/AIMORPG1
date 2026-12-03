@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { INITIAL_STATS, ITEMS, NPCS, NPC_FUNCTIONS, QUESTS } from "./content";
 import { getEffectiveStats, getItem, makeInventoryItem, marketPrice, reputationScore, sellingPrice, XP_FOR_LEVEL } from "./rules";
 import { rollReward, explainRewardRoll, nextRewardPity, type RewardPityState, type RewardRoll } from "./rewardEconomy";
@@ -571,7 +572,7 @@ export function useGameStore(): GameState {
     if (isEldraTransaction && processedEldraTransactions.current.has(transactionId!)) return { success: false, message: "Ezt az alkímiai műveletet már feldolgoztuk." };
     if (isEldraTransaction) processedEldraTransactions.current.add(transactionId!);
     let result={success:false,message:"Ezt a funkciót most nem tudod használni."};
-    setData(s=>{
+    const commitNpcFunction = () => setData(s=>{
       const npc=NPCS.find(n=>n.id===npcId); const fn=NPC_FUNCTIONS.find(x=>x.id===functionId && x.npcId===npcId);
       if(!npc||!fn){result={success:false,message:"Ismeretlen NPC-funkció."};return s;}
       const present=npcRuntimePresent(npc,getWorldTime().hour,s.npcStates[npc.id]);
@@ -681,6 +682,10 @@ export function useGameStore(): GameState {
       }
       return next;
     });
+    // Eldra's transaction result and idempotency guard must be finalized before
+    // the UI handler returns; React may otherwise defer this state updater.
+    if (isEldraTransaction) flushSync(commitNpcFunction);
+    else commitNpcFunction();
     if (isEldraTransaction && !result.success) processedEldraTransactions.current.delete(transactionId!);
     return result;
   }, []);
