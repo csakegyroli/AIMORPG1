@@ -115,3 +115,81 @@ Miri lead-témáinak, forrásminőségi átmeneteinek és keresztellenőrzési k
 ### Következő lépés
 
 A tényleges Node/TypeScript/build tesztek futtatása elérhető környezetben, majd Miri megmaradt információs témáinak bővítése csak már authored, forrással rendelkező adatokkal. Havel implementációja Miri lezárása előtt nem indulhat.
+
+
+---
+
+## 2026-12-03 — Miri / második hullám runtime-validáció és CI
+
+**Aktív NPC:** Miri  
+**Branch:** `red-streets/phase-2-miri`  
+**Validációs commit:** `dc72056613057238ff72168c1528b7d69dfa9c28`  
+**GitHub Actions:** [Phase 2 validation · run #30](https://github.com/csakegyroli/AIMORPG1/actions/runs/47074545488) — **SUCCESS**  
+**Node:** `v22.23.5` · **npm:** `10.9.9`
+
+### CI és ténylegesen lefuttatott parancsok
+
+A branch megkapta a közös `.github/workflows/phase2-validation.yml` workflow-t. Push, pull request és kézi workflow-indítás esetén Node 22 környezetben telepíti a lockolt függőségeket, majd külön lépésként futtatja a Miri smoke tesztet, a teljes tesztcsomagot, a TypeScript ellenőrzést és a production buildet. A `npm run test:miri` a statikus ellenőrzés mellett az új, célzott handler-runtime tesztet is futtatja.
+
+A #30-as CI-futtatás tényleges eredményei:
+
+| Parancs | Eredmény |
+|---|---|
+| `npm ci` | **PASS** |
+| `node scripts/miri-smoke.cjs` | **PASS** |
+| `npm run test:miri` | **PASS** |
+| `npm test` | **PASS** |
+| `npm run lint` | **PASS** |
+| `npm run build` | **PASS** |
+
+A production build sikeresen lefordult, lefutott a TypeScript-ellenőrzés, és a statikus oldalgenerálás is befejeződött.
+
+### Miri handler-runtime tesztek
+
+Az új `scripts/miri-runtime-smoke.cjs` a `src/lib/store.ts` tényleges `rumor` switch-ágát emeli ki, és determinisztikus tesztduplákkal futtatja. Ez valódi Node-végrehajtás a store-handler kódján, de nem teljes böngészős vagy end-to-end alkalmazásteszt.
+
+Ellenőrzött esetek:
+
+- Mindhárom létező bizonyíték (`blackCoin`, `blackCoinLedgerFragment`, `blackArchiveIndex`) birtoklása esetén a nyom felvehető.
+- Üres inventory esetén a felvétel elutasított.
+- Ismeretlen item ID nem jogosít fel a nyom felvételére.
+- A bizonyítéktárgy nem fogy el, és a művelet nem von le aranyat.
+- A `leadId:miri-black-coin-pattern` stabil azonosítóval történő ismételt végrehajtás nem hoz létre új world memory-t és nem változtatja meg újra az állapotot.
+- A Vera/Cador forrásállapotokból számolt minőség: egyik forrás sem ismert = 0; csak Vera vagy csak Cador = 1; mindkettő = 2.
+- Rovan titok-témája önmagában 0 minőséget eredményez; a külön őrségi szál nem erősíti a Fekete Érme-nyomot.
+- Forrásvédelmi döntés csak felvett nyom és legalább egy feltárt Vera/Cador-forrás mellett engedélyezett.
+- Forrásvédelem: Miri trust +1; a meglévő relationship facets, összesített relationship, world memory, journal és GM message frissül.
+- Forrásfelfedés: Miri trust −1; ugyanazok a meglévő állapotcsatornák rögzítik a következményt.
+- Mindkét döntés egyszeri; ismétléskor a teljes állapot változatlan marad.
+
+### UI, narrative és Rovan elkülönítése
+
+A statikus Miri smoke ellenőrzi, hogy a UI a meglévő `getAvailableDialogueTopics`, `game.speakNpc` és authored `NPC_STORIES[sourceId].secret` útvonalakat használja, és hogy a minőség kizárólag Vera és Cador feltárt forrásaiból származik. Rovan külön őrségi szálként marad meg.
+
+**Korlát:** a fenti runtime teszt a már feltárt források `topicsSeen` állapotát adja át a store-handlernek; nem automatizálja Vera és Cador teljes, játékoskapcsolati feltételekhez kötött párbeszéd-feltárását. Böngészős UI-interakciós/E2E teszt sem futott. A UI-forrásbekötés statikus ellenőrzése és a production build sikeres, de ez nem azonos a játékban végigjátszott teszttel.
+
+### Típusellenőrzési javítások
+
+A CI első futása feltárta a Miri forrásvédelmi journal-bejegyzésének nem támogatott `choice` típusát; ezt a jelenlegi `JournalEntry` által támogatott `system` típusra javítottuk. A teljes TypeScript-ellenőrzés további, meglévő `GameClient.tsx` kulcsindexelési hibákat is jelzett; a szükséges szűkítő típusassertionök nem változtatják meg a futásidejű viselkedést. A javítások után a lint és a build is PASS.
+
+### Módosított fájlok ebben a validációs körben
+
+- `.github/workflows/phase2-validation.yml`
+- `scripts/miri-runtime-smoke.cjs`
+- `package.json`
+- `src/lib/store.ts`
+- `src/components/GameClient.tsx`
+- `docs/development-reports/RED_STREETS_DEVELOPMENT_LOG.md`
+
+### Fennmaradó korlátok és authored adathiányok
+
+- Továbbra sincs authored, forrással megjelölt általános pletyka-adatkészlet vagy további konkrét Miri lead-téma.
+- Nincs jóváhagyott 10/20/30 gold információs ár; költség nem kerül levonásra.
+- Rovan eltűnt bizonyítékládájának nincs authored, közvetlen bizonyíték-kapcsolata a Fekete Érme-nyommal.
+- Nincs authored ellentmondó forrás; a rendszer nem talál ki ilyet.
+- A tényleges Vera/Cador dialogue-feltárás és a böngészős UI/E2E-validáció továbbra is kézi vagy külön automatizálandó teszt.
+- A `npm ci` auditja 5 függőségi sérülékenységet jelzett (1 moderate, 3 high, 1 critical); ez nem akadályozta a teszteket vagy a buildet, de külön dependency-audit feladatként követendő.
+
+### Állapot / következő lépés
+
+A célzott handler-runtime esetek, a teljes tesztcsomag, a lint és a production build a GitHub Actions #30 futásban sikeresek. Ez a technikai validációs kör sikeres, de a fent felsorolt dialogue-feltárási és böngészős tesztkorlátok miatt **Miri még nem tekinthető tulajdonos által elfogadottnak vagy lezártnak**. Havel implementációja nem indult el, és Miri tulajdonosi elfogadásáig nem is indulhat.
