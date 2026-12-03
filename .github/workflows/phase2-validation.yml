@@ -29,6 +29,7 @@ jobs:
           node-version: 22
           cache: npm
       - name: Install locked dependencies
+        id: deps
         run: npm ci
       - name: Run Miri smoke test directly
         run: node scripts/miri-smoke.cjs
@@ -39,4 +40,5 @@ jobs:
       - name: Run TypeScript validation
         run: npm run lint
       - name: Build production application
+        if: ${{ always() && steps.deps.outcome == 'success' }}
         run: npm run build
