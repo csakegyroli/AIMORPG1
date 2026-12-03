@@ -1,0 +1,56 @@
+name: Phase 2 Validation
+
+on:
+  push:
+    branches:
+      - workshop/phase-2-borin
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - "scripts/**"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.json"
+      - ".github/workflows/phase2-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phase2-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Borin and project validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact branch commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Focused Borin smoke test
+        run: node scripts/borin-smoke.cjs
+
+      - name: Full test suite
+        run: npm test
+
+      - name: TypeScript lint
+        run: npm run lint
+
+      - name: Production build
+        run: npm run build
