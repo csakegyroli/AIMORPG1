@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { INITIAL_STATS, ITEMS, NPCS, NPC_FUNCTIONS, QUESTS } from "./content";
+import { INITIAL_STATS, ITEMS, NPCS, NPC_FUNCTIONS, QUESTS, LENA_DOCUMENT_SOURCES } from "./content";
 import { getEffectiveStats, getItem, makeInventoryItem, marketPrice, reputationScore, sellingPrice, XP_FOR_LEVEL } from "./rules";
 import { rollReward, explainRewardRoll, nextRewardPity, type RewardPityState, type RewardRoll } from "./rewardEconomy";
 import { getWorldTime } from "./worldTime";
@@ -705,6 +705,10 @@ export function useGameStore(): GameState {
           observedSeal=decodeURIComponent(parts[5] ?? "");
         } catch {
           result={success:false,message:"A megadott összehasonlítási adatok hibásan kódoltak."};
+          return s;
+        }
+        if(!LENA_DOCUMENT_SOURCES.some(source => source.documentId === parts[2])){
+          result={success:false,message:"Ismeretlen dokumentumazonosító; a regiszter csak authored iratokat fogad el."};
           return s;
         }
         const verification=evaluateDocumentAuthenticity({documentId:parts[2],observedIssuer,observedOrigin,observedSeal});
