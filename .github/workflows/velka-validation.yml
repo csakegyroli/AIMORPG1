@@ -1,0 +1,58 @@
+name: Velka Armor Workshop Validation
+
+on:
+  push:
+    branches:
+      - workshop/phase-2-velka
+  pull_request:
+    branches:
+      - main
+      - workshop/phase-2-borin
+    paths:
+      - "src/**"
+      - "scripts/velka-*.cjs"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/velka-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: velka-validation-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Velka Store, browser and project regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout exact branch commit
+        uses: actions/checkout@v4
+        with:
+          ref: \${{ github.sha }}
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Focused Velka Store runtime
+        run: npm run test:velka:runtime
+      - name: Full regression suite
+        run: npm test
+      - name: Install Chromium browser test runner
+        run: |
+          npm install --prefix /tmp/velka-playwright --no-save --no-package-lock playwright@1.57.0
+          /tmp/velka-playwright/node_modules/.bin/playwright install --with-deps chromium
+      - name: Velka player-facing Chromium E2E
+        env:
+          NODE_PATH: /tmp/velka-playwright/node_modules
+        run: npm run test:velka:e2e
+      - name: TypeScript validation
+        run: npm run lint
+      - name: Production build
+        run: npm run build
