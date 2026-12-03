@@ -98,3 +98,90 @@ Eldra alkímiai tranzakcióinak célzott tesztelése és a fennmaradó, központ
 ### Következő konkrét lépés
 
 A branch checkoutban futtass célzott UI/store ellenőrzést és a teljes `npm test` + `npm run lint` csomagot; különösen ellenőrizd a tonic fogyasztását, a buff frissítését, a rune infusion előfeltételeit és a vásárlási korlátokat. Az alkímiai receptmotor csak jóváhagyott receptadatok birtokában bővíthető. Siven csak Eldra lezárása után következhet.
+
+
+## 2026-12-03 — Eldra / második hullám validáció és lezárási ellenőrzés
+
+- **Aktív NPC:** Eldra
+- **Branch:** `old-edge/phase-2-eldra`
+- **Validált kódcommit:** `66a4fe0115e61112f05895b03ba43cc662c0d904`
+- **CI futás:** [Phase 2 validation #17](https://github.com/csakegyroli/AIMORPG1/actions/runs/47074274892)
+- **Elfogadott specifikáció:** `old-edge/phase-1-specification` → `docs/OLD_EDGE_PHASE1_SPECIFICATION.md`, Eldra szakasz
+- **Jóváhagyott itemadat:** `src/lib/content.ts` → `runeInfusion.effects.tempHours: 1`, `tempItemAmount: 1`, `tempItemStat: "strength"`
+
+### Időtartam-eltérés feloldása
+
+A specifikáció kifejezetten egyórás, +1 statbónuszt ír elő felszerelt tárgyon; a jóváhagyott `runeInfusion` itemadat szintén `tempHours: 1` értéket tartalmazott. A Store korábban ettől eltérően 30 percet hardcode-olt.
+
+- A Store most a meglévő itemdefiníció `tempHours`, `tempItemAmount` és `tempItemStat` értékeit olvassa.
+- A UI ugyanabból az itemdefinícióból számítja a kijelzett időtartamot és mennyiséget.
+- Az eredmény: **60 perc, +1 Erő**, itemenként egy aktív buff.
+- Nem került be új stat, hatás, mentési mező vagy új infusion-rendszer.
+
+### Commitolt validációs fejlesztések
+
+1. **`25036bd11b68cc83f93fe28698da74bb9b3599c9`** — Store infusion a jóváhagyott itemadatból számítja az időtartamot és bónuszt.
+2. **`236fb2bfdd1f5042853c7ddf7c1b90a4adbf1604`** — UI időtartam és bónusz kijelzése a Store/itemadat szerinti értékekkel.
+3. **`9a3301298bae6e7c98c87334e72895a27727e567`** — `test:eldra` npm script.
+4. **`46d08c134f6508ededf161787bf8fe10a70d72e0`** — `scripts/eldra-runtime-smoke.cjs`; a tényleges `useGameStore` callbackeket és üzleti logikát hívja, React hook-hosttal.
+5. **`0cfc522198ca2035be11260017038970d0b602dc`** — `.github/workflows/phase2-validation.yml` workflow.
+6. **`66a4fe0115e61112f05895b03ba43cc662c0d904`** — a build lépés akkor is lefut, ha a lint hibával zár.
+
+### Erőfőzet — Store runtime teszt
+
+**Eredmény: PASS** — GitHub Actions `npm run test:eldra`.
+
+Ellenőrzött esetek:
+- Erőfőzet megvásárlása és birtoklása a közös inventoryban.
+- Sikeres fogyasztás a meglévő `consumeItem(instanceId)` útvonalon.
+- A kiválasztott item instance eltávolítása.
+- +1 Erő és 60 perces időtartam.
+- Második adaggal az azonos buff lejáratának frissítése.
+- A buff nem halmozódik; továbbra is egyetlen +1-es bejegyzés van.
+- Hiányzó item, érvénytelen instance ID és ugyanazon instance ismételt használata elutasítva; a játékállapot változatlan.
+
+### Rúnás erősítő oldat — Store runtime teszt
+
+**Eredmény: PASS** — GitHub Actions `npm run test:eldra`.
+
+Ellenőrzött esetek:
+- Felszerelés nélküli állapot elutasítása.
+- Felszerelt tárgy, de oldat nélküli állapot elutasítása.
+- Sikeres alkalmazás a meglévő `useNpcFunction("eldra", "fn-eldra", "infuse:<instanceId>", transactionId)` útvonalon.
+- +1 Erő a kiválasztott felszerelés instance-án.
+- Egy oldat egyszeri elfogyasztása a közös inventoryból.
+- 60 perces időtartam az elfogadott itemadat szerint.
+- Azonos tranzakcióazonosítóval érkező ismétlés elutasítva.
+- Már aktívan erősített felszerelés újabb infusionje elutasítva, újabb oldat elfogyasztása nélkül.
+
+### UI és teszthatárok
+
+- A UI forrása a Store-ral egyező, itemadatból származtatott 60 percet és +1 Erőt jelenít meg.
+- A `npm test` meglévő visual UI smoke része PASS; a Next.js production fordítási lépése is sikeresen lefordította a kódot.
+- **Böngészős, interaktív React UI teszt nem futott**; a smoke teszt Store-runtime teszt, nem böngészőautomatizálás. A UI tényleges kattintásos visszajelzése ezért külön manuális/böngészős ellenőrzést igényel.
+
+### CI eredmények a validált commiton
+
+- `npm ci`: **PASS**
+- `npm run test:eldra`: **PASS**
+- `npm test`: **PASS**
+- `npm run lint`: **FAIL** — TypeScript-hibák a `src/components/GameClient.tsx` 412–413., 420–421. és 676–677. sorában.
+- `npm run build`: **FAIL** a TypeScript ellenőrzési fázisban; a Next.js production bundle fordítása előtte **sikeres** volt.
+- A lint/build hibák a közös `GameClient.tsx` quest-követelmény indexelését és district-config indexelését érintik. Az érintett kódrészletek az aktuális `main` ágon is változatlanul megtalálhatók; ezek nem az Eldra alkímiai módosításai. Ebben a munkacsomagban nem javítottam más rendszerekhez tartozó, scope-on kívüli hibákat.
+
+### Fennmaradó kérdések és lezárási státusz
+
+- Holdlevél és Parázsgyökér alkímiai receptje továbbra sincs jóváhagyva; új recept/output nem került be.
+- Nincs új tartós mentési adatmodell.
+- A kliensoldali tranzakcióvédelem továbbra sem szerveroldali authority.
+- Böngészős UI kattintásos teszt még szükséges.
+- A közös TypeScript hibák javítása külön, központilag koordinált feladat.
+- Eldra **nem nyilvánítható teljesen lezártnak és nem tekinthető tulajdonos által elfogadottnak** pusztán a Store smoke PASS alapján. Tulajdonosi elfogadásig Siven implementációja nem kezdhető el.
+
+### Határvédelem
+
+- A `main` ág nem módosult.
+- A `old-edge/phase-1-specification` ág nem módosult.
+- Nem történt merge vagy rebase.
+- Nem módosult a Canon, a 60 fő küldetés, a Dynamic Layer, másik district implementációja vagy más NPC.
+- Nem készült új branch.
