@@ -405,7 +405,7 @@ function questItemCount(game: GameState, itemId?: string){ return itemId ? game.
 function questEffectiveStats(game: GameState){
   return getEffectiveStats(game.baseStats, game.equipment, game.temporaryStatBuffs, game.temporaryItemBuffs);
 }
-function questRequirementSatisfied(game: GameState, req: any){
+function questRequirementSatisfied(game: GameState, req: QuestRequirement){
   if(req.itemId) return questItemCount(game,req.itemId) >= (req.count ?? 1);
   if(req.gold) return game.gold >= req.gold;
   if(req.reputation) return getReputation(game) >= req.reputation;
@@ -413,7 +413,7 @@ function questRequirementSatisfied(game: GameState, req: any){
   if(req.npcId) return (game.relationships[req.npcId] ?? 0) >= (req.relationMin ?? 0);
   return true;
 }
-function questRequirementLabel(game: GameState, req: any){
+function questRequirementLabel(game: GameState, req: QuestRequirement){
   if(req.itemId){ const item=getItem(req.itemId); const have=questItemCount(game,req.itemId); return `${item.name} ${Math.min(have,req.count??1)}/${req.count??1}`; }
   if(req.gold) return `Arany ${game.gold}/${req.gold}`;
   if(req.reputation) return `Hírnév ${getReputation(game)}/${req.reputation}`;
@@ -655,7 +655,7 @@ function LivingRegionWorld({ region, game, now, notify, setSelectedNpc, setNpcOv
   const time=getWorldTime(now);
   const districts=REGION_DISTRICTS.filter(d=>d.region===region);
   const district=districts.find(d=>d.id===selectedDistrict)??null;
-  const cfg=region==="palace"?{
+  const cfg: { name:string; eyebrow:string; title:string; intro:string; question:string; rhythm:string; art:string; live:string; note:string; places:Record<string,string[]>; rumors:Record<string,string[]> } = region==="palace"?{
     name:"KIRÁLYI PALOTA", eyebrow:"A HATALOM ÁRNYÉKA", title:"Négy udvar. Egy korona. Végtelen érdek.",
     intro:"A Belvárosból idáig már nem elég vagyonnal megérkezni. Meghívás, bizalom és olyan kapcsolatok kellenek, amelyeknek súlya van. A palota minden folyosója döntésekhez vezet — csak nem mindig a tiédhez.",
     question:"Ki irányít valójában, amikor a korona hallgat?", rhythm: time.hour<7?"Őrség és titkos jelentések":time.hour<12?"Audienciák és hivatalos ügyek":time.hour<17?"Tárgyalások és szövetségek":time.hour<22?"Vacsorák, meghívások és háttéralkuk":"Éjszakai futárok és lezárt ajtók",
