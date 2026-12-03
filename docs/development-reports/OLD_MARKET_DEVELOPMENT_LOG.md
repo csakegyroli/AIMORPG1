@@ -87,10 +87,12 @@ Az item/inventory típusok, a Canon, a Dynamic Layer és a 60 fő küldetés nem
 3. `eedce055f6fe4150c6196d257f6bbc9037a8604c` — [Vásárlási művelet template-javítása](https://github.com/csakegyroli/AIMORPG1/commit/eedce055f6fe4150c6196d257f6bbc9037a8604c)
 4. `0c31385846d4752f131bb1aff97b7e82e6006e53` — [Dinamikus ár gombfeliratának javítása](https://github.com/csakegyroli/AIMORPG1/commit/0c31385846d4752f131bb1aff97b7e82e6006e53)
 5. `63c8cd5a3ca4097a72b6bb9474fe6bf932170125` — [Second wave célzott smoke-ellenőrzések](https://github.com/csakegyroli/AIMORPG1/commit/63c8cd5a3ca4097a72b6bb9474fe6bf932170125)
+6. `9319d1333f4ed3694520474a05dcb1082ca7e234` — [Vásárlási visszajelzés assertion pontosítása](https://github.com/csakegyroli/AIMORPG1/commit/9319d1333f4ed3694520474a05dcb1082ca7e234)
 
 ### Tesztállapot
 
 - **Smoke-teszt JavaScript szintaxisellenőrzése: PASS** — a módosított `scripts/smoke-test.cjs` JavaScript parse ellenőrzése sikeres.
+- **Célzott forrásassertion-egyeztetés: PASS** — a végleges store- és UI-forrásban ellenőrzött minden, a smoke fájlba felvett Zora-specifikus elvárás, köztük a tényleges ár és gold-egyenleg visszajelzése.
 - **Célzott forrásellenőrzések: PASS** — a branchben ellenőriztem, hogy a UI és backend ugyanazt a piaci árképletet használja, a vásárlás frissíti a keresletet és a gazdasági mutatót, a hibás itemet régiós validáció elutasítja, a UI megjeleníti az elérhetőséget és a tényleges árakat, a Zora-dialógus a meglévő profiladatokra támaszkodik.
 - **Workflow futás: NINCS** — a legutóbbi push commithez nem tartozik GitHub Actions workflow run.
 - **Teljes `npm test`, `npm run lint`, `npm run build` és interaktív runtime teszt: NEM FUTOTT** — a jelenlegi GitHub-eszközkörnyezet nem biztosított futtatható checkoutot. A forrásellenőrzés nem helyettesíti a tényleges játékbeli tesztet.
