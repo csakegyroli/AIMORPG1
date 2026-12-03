@@ -91,3 +91,48 @@ A játékos az ügy megnyitása és az útvonal kiválasztása után útvonal-sp
 ### Következő lépés
 
 A közös Evidence/source adapter és a Damar Shipment/Custody runtime elérhetővé válása után Rovan tényleges bizonyítékfeloldásának befejezése. **Lena implementációja nem kezdődött el.**
+
+
+## 2026-12-03 — Rovan — second wave validation and integration preparation
+
+- **Branch:** `watch-district/phase-2-rovan`
+- **Starting HEAD:** `5f69bcf6083bd9f7807e337dc0c9b2ae0a093b62`
+- **Main at audit:** `2190291a6a58fe907f5aa737e4c466a6f334a08c`
+- **Main divergence:** 11 commits ahead / 2 behind; merge base `894e9606fa84f5d609d810152e326b1cfae09b18`
+- **Main-only commits inspected:** `076239c4e6c0aeffd698520125882a61c939f1d9`, `2190291a6a58fe907f5aa737e4c466a6f334a08c`
+
+### Evidence/source audit
+
+- No shared Case/Evidence registry or source adapter exists in the Rovan branch.
+- No Shipment aggregate, manifest-line runtime or Shipment-scoped custody event log exists in the inspected Gate City `phase-2-alma` source branch either. ADR-P2-002/003 are approved architecture decisions, not implemented runtime code.
+- No document-instance authenticity verifier / issuer-seal-registry result was found. `watchSeal` remains an ordinary item definition and is not accepted as authenticated evidence.
+- Existing NPC stories are narrative biography, not authored witness statements; no statement registry or independence-group IDs exist.
+- No Vera inspection record with a stable runtime reference was found.
+- Therefore all current Rovan source requirements remain **missing**, no source is verified, and no evidence resolution/outcome/reward/closure is performed.
+
+### Implemented changes in this slice
+
+- Rovan route requirements now expose explicit `missing` / `unverified` / `verified` vocabulary and nullable reference slots. Current authored results remain `missing` with null references because no source adapter exists.
+- UI differentiates missing source records from present-but-unverified records and verified records; the current branch truthfully displays missing sources.
+- Rovan smoke assertions cover missing states, null references and no duplicate witness reference identity being counted as two distinct records. This does not claim that actual witness independence is implemented.
+- Added `docs/ROVAN_EVIDENCE_SOURCE_ADAPTER_CONTRACT_PROPOSAL.md` as a proposal only; no common schema/runtime is added.
+- Added `.github/workflows/phase2-validation.yml`, matching the shared Phase 2 pipeline: Node 22, npm ci, focused Rovan smoke, npm test, lint, build.
+
+### Main integration plan
+
+The two main-only commits modify only `docs/OUTSKIRTS_PHASE1_SHARED_ARCHITECTURE.md`. Commit 076239c adds approved ADR-P2-001..005, including Shipment aggregate + Shipment-scoped custody log and line-level receipt. Commit 2190291 reconciles the open decision list with those approvals. The same document continues to mark Evidence/provenance and cross-district permissions open and explicitly prohibits automatic merge/cherry-pick. No merge, rebase, cherry-pick or main modification occurred. After owner approval, integrate only the two documentation hunks through a deliberate three-way document reconciliation; do not merge main wholesale.
+
+### Tests
+
+- The focused Rovan smoke test was expanded for missing source states and null references.
+- The full CI workflow was added; its presence is not a test result.
+- Local execution of npm test, npm run lint and npm run build was unavailable in this GitHub-only editing session. Await the branch push workflow run; report its actual conclusion separately.
+
+### Remaining dependencies
+
+- Owner approval of the shared Evidence/source adapter vocabulary and Case reference owner.
+- Damar implementation of the approved Shipment aggregate, manifest-line and Shipment-scoped custody log.
+- Lena document authentication source, authored independent statement records/independence IDs, and Vera inspection record.
+- After source adapters exist: authenticity/provenance/custody/independence validation, correct-case conclusion resolver, success/partial/failure states, reward idempotency, duplicate report and reload tests.
+
+**Rovan remains IN PROGRESS. Lena has not been started.**

@@ -79,20 +79,22 @@ export type RovanEvidenceRequirement = {
   label: string;
   source: string;
   detail: string;
+  state: "missing" | "unverified" | "verified";
+  referenceId: string | null;
 };
 
 const ROVAN_APPROACH_REQUIREMENTS: Record<RovanApproach, RovanEvidenceRequirement[]> = {
   formal_documents: [
-    { id: "authenticated_document", label: "Hitelesített hivatalos irat", source: "Lena Varr / dokumentumforrás", detail: "Eredeti irathivatkozás és ellenőrzött kiállító, pecsét, valamint városi bejegyzés szükséges." },
+    { id: "authenticated_document", label: "Hitelesített hivatalos irat", source: "Lena Varr / dokumentumforrás", detail: "Eredeti irathivatkozás és ellenőrzött kiállító, pecsét, valamint városi bejegyzés szükséges.", state: "missing", referenceId: null },
   ],
   independent_statements: [
-    { id: "independent_statement_a", label: "Első független forrás", source: "Jóváhagyott vallomásforrás", detail: "Önálló forrásazonosítóval rendelkező vallomás szükséges." },
-    { id: "independent_statement_b", label: "Második, független forrás", source: "Másik jóváhagyott vallomásforrás", detail: "A második forrásnak az elsőtől függetlennek kell lennie; ugyanaz a forrás nem számítható kétszer." },
+    { id: "independent_statement_a", label: "Első független forrás", source: "Jóváhagyott vallomásforrás", detail: "Önálló forrásazonosítóval rendelkező vallomás szükséges.", state: "missing", referenceId: null },
+    { id: "independent_statement_b", label: "Második, független forrás", source: "Másik jóváhagyott vallomásforrás", detail: "A második forrásnak az elsőtől függetlennek kell lennie; ugyanaz a forrás nem számítható kétszer.", state: "missing", referenceId: null },
   ],
   shipment_records: [
-    { id: "shipment_manifest_line", label: "Damar-szállítmány és rakjegysor", source: "Kanonikus Shipment aggregate", detail: "A Damar által kezelt Shipment és a megfelelő manifest-line stabil hivatkozása szükséges." },
-    { id: "shipment_custody_refs", label: "Szállítmányhoz tartozó custody-események", source: "Shipment-scoped custody log", detail: "Csak a Shipment saját custody-eseményeire mutató hivatkozás használható; az esemény önmagában nem bizonyít bűnösséget." },
-    { id: "vera_inspection", label: "Vera vizsgálati hivatkozása", source: "Vera ellenőrzési rekordja", detail: "A specifikáció szerinti tárgyi út második, külön forrásból származó vizsgálati hivatkozása." },
+    { id: "shipment_manifest_line", label: "Damar-szállítmány és rakjegysor", source: "Kanonikus Shipment aggregate", detail: "A Damar által kezelt Shipment és a megfelelő manifest-line stabil hivatkozása szükséges.", state: "missing", referenceId: null },
+    { id: "shipment_custody_refs", label: "Szállítmányhoz tartozó custody-események", source: "Shipment-scoped custody log", detail: "Csak a Shipment saját custody-eseményeire mutató hivatkozás használható; az esemény önmagában nem bizonyít bűnösséget.", state: "missing", referenceId: null },
+    { id: "vera_inspection", label: "Vera vizsgálati hivatkozása", source: "Vera ellenőrzési rekordja", detail: "A specifikáció szerinti tárgyi út második, külön forrásból származó vizsgálati hivatkozása.", state: "missing", referenceId: null },
   ],
 };
 
@@ -103,7 +105,7 @@ export type RovanInvestigationView = {
   approach: RovanApproach | null;
   approachLabel: string | null;
   requirements: RovanEvidenceRequirement[];
-  evidenceReferenceState: "not_read";
+  evidenceReferenceState: "not_applicable" | "missing" | "unverified" | "verified";
   canSubmitReport: false;
 };
 
@@ -129,7 +131,7 @@ export function getRovanInvestigationView(
       detail: "A jelenlegi ügyflag lezárt állapotot jelez. Újabb jelentés nem adható le.",
       approach, approachLabel: approach ? ROVAN_APPROACH_LABELS[approach] : null,
       requirements: approach ? ROVAN_APPROACH_REQUIREMENTS[approach] : [],
-      evidenceReferenceState: "not_read", canSubmitReport: false,
+      evidenceReferenceState: "not_applicable", canSubmitReport: false,
     };
   }
   if (status !== "open") {
@@ -137,7 +139,7 @@ export function getRovanInvestigationView(
       caseState: "not_open", title: "Az ügyirat még nincs megnyitva",
       detail: "A nyomozás nem indult el; bizonyítékot vagy eredményt a játék nem állít.",
       approach: null, approachLabel: null, requirements: [],
-      evidenceReferenceState: "not_read", canSubmitReport: false,
+      evidenceReferenceState: "not_applicable", canSubmitReport: false,
     };
   }
   if (!approach) {
@@ -145,7 +147,7 @@ export function getRovanInvestigationView(
       caseState: "route_required", title: "Válassz nyomozási irányt",
       detail: "Az ügy nyitott, de még nincs rögzített vizsgálati útvonal.",
       approach: null, approachLabel: null, requirements: [],
-      evidenceReferenceState: "not_read", canSubmitReport: false,
+      evidenceReferenceState: "not_applicable", canSubmitReport: false,
     };
   }
   return {
@@ -153,6 +155,6 @@ export function getRovanInvestigationView(
     detail: "A választott útvonal rögzítve van, de a jelenlegi branchben nincs bekötött Evidence-forrásadapter vagy ellenőrizhető bizonyítékhivatkozás. Ezért sem sikeres, sem részleges, sem sikertelen következtetés nem állapítható meg.",
     approach, approachLabel: ROVAN_APPROACH_LABELS[approach],
     requirements: ROVAN_APPROACH_REQUIREMENTS[approach],
-    evidenceReferenceState: "not_read", canSubmitReport: false,
+    evidenceReferenceState: "missing", canSubmitReport: false,
   };
 }
