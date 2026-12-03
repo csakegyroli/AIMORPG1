@@ -66,7 +66,19 @@ try {
   });
   assert.equal(invalid.success, false, "short transaction IDs must be rejected");
 
-  // Execute the real shared recipe helpers with a minimal content module stub.
+  // Load the real authored content and execute the shared recipe/dismantle helpers against it.
+  for (const name of ["mainQuestAudit", "questDesign", "mainStory", "expansionItems", "content"]) {
+    const source = fs.readFileSync(path.join(root, "src/lib", name + ".ts"), "utf8");
+    const compiled = ts.transpileModule(source, {
+      reportDiagnostics: true,
+      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, strict: true },
+      fileName: name + ".ts",
+    });
+    const errors = (compiled.diagnostics ?? []).filter(d => d.category === ts.DiagnosticCategory.Error);
+    assert.equal(errors.length, 0, name + " must transpile without errors");
+    fs.writeFileSync(path.join(temp, name + ".js"), compiled.outputText);
+  }
+  const actualContent = require(path.join(temp, "content.js"));
   const itemSystemCompiled = ts.transpileModule(itemSystem, {
     reportDiagnostics: true,
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, strict: true },
@@ -79,7 +91,7 @@ try {
   itemSystemModule.filename = itemSystemPath;
   itemSystemModule.paths = Module._nodeModulePaths(temp);
   const originalRequire = itemSystemModule.require.bind(itemSystemModule);
-  itemSystemModule.require = id => id === "./content" ? { ITEMS: [], EQUIPMENT_SETS: [] } : originalRequire(id);
+  itemSystemModule.require = id => id === "./content" ? actualContent : originalRequire(id);
   itemSystemModule._compile(itemSystemCompiled.outputText, itemSystemPath);
   const { craftRecipeForItem, dismantleYieldsForItem, isForgeProtectedItem } = itemSystemModule.exports;
 
@@ -115,6 +127,40 @@ try {
   }
   assert.equal(isForgeProtectedItem({ ...itemForSlot("weapon"), questItem: true }), true, "quest-bound gear must be protected");
   assert.deepEqual(craftRecipeForItem({ ...itemForSlot("weapon"), marketEligible: false }, "outskirts"), [], "market-disabled item must not receive a craft recipe");
+
+  const borinCatalog = actualContent.ITEMS.filter(item =>
+    item.slot &&
+    (item.regions?.includes("outskirts") || item.setId?.startsWith("outskirts_")) &&
+    !isForgeProtectedItem(item) &&
+    craftRecipeForItem(item, "outskirts").length > 0
+  );
+  const actualSlots = new Set(borinCatalog.map(item => item.slot));
+  for (const slot of ["weapon", "shield", "armor", "boots", "accessory"]) {
+    assert.ok(actualSlots.has(slot), "actual Borin catalogue must cover " + slot);
+  }
+  assert.ok(borinCatalog.length > 0, "actual authored Borin catalogue must not be empty");
+  for (const item of borinCatalog) {
+    const recipe = craftRecipeForItem(item, "outskirts");
+    assert.ok(recipe.length > 0, "catalogue item must have a recipe: " + item.id);
+    for (const requirement of recipe) {
+      assert.ok(Number.isInteger(requirement.count) && requirement.count > 0, "recipe count must be a positive integer: " + item.id);
+      assert.ok(actualContent.ITEMS.some(candidate => candidate.id === requirement.id), "recipe material must exist: " + requirement.id);
+    }
+    const yields = dismantleYieldsForItem(item);
+    assert.ok(yields.length > 0, "catalogue equipment must have dismantle yields: " + item.id);
+    assert.ok(yields.every(yieldItem => Number.isInteger(yieldItem.count) && yieldItem.count > 0), "dismantle yields must be positive: " + item.id);
+  }
+  const protectedItems = actualContent.ITEMS.filter(isForgeProtectedItem);
+  assert.ok(protectedItems.length > 0, "authored content must include protected forge items");
+  assert.ok(protectedItems.every(item => !borinCatalog.some(candidate => candidate.id === item.id)), "protected items must not appear in Borin catalogue");
+  const outOfRegionEquipment = actualContent.ITEMS.find(item =>
+    item.slot &&
+    !item.regions?.includes("outskirts") &&
+    !item.setId?.startsWith("outskirts_") &&
+    !isForgeProtectedItem(item) &&
+    craftRecipeForItem(item, "outskirts").length > 0
+  );
+  if (outOfRegionEquipment) assert.ok(!borinCatalog.some(item => item.id === outOfRegionEquipment.id), "out-of-region equipment must not appear in Borin catalogue");
 
   assert.match(store, /borinTransactionGuard\.execute/);
   assert.match(store, /isForgeProtectedItem\(crafted\)/);
