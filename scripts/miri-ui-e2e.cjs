@@ -34,7 +34,7 @@ async function waitForState(page, predicate, description) {
     if (!raw) return false;
     try { return (0, eval)("(" + fnSource + ")")(JSON.parse(raw)); }
     catch { return false; }
-  }, { key: SAVE_KEY, fnSource: predicate.toString() }, { timeout: 15000 })
+  }, { key: SAVE_KEY, fnSource: typeof predicate === "string" ? predicate : predicate.toString() }, { timeout: 15000 })
     .catch(error => { throw new Error("Timed out waiting for " + description + ": " + error.message); });
 }
 
@@ -91,7 +91,7 @@ async function revealSecret(page, district, npcName) {
   await introTopic.click();
   await dialogue.getByRole("button", { name: "Beszélgetek erről" }).click();
   const npcId = npcName === "Vera Noll" ? "vera" : "cador";
-  await waitForState(page, state => state.relationshipFacets[npcId]?.trust === 70 && state.relationshipFacets[npcId]?.affection === 55, npcName + " first intro relationship reward");
+  await waitForState(page, `state => state.relationshipFacets.${npcId}?.trust === 70 && state.relationshipFacets.${npcId}?.affection === 55`, npcName + " first intro relationship reward");
   await introTopic.click();
   await dialogue.getByRole("button", { name: "Beszélgetek erről" }).click();
   await waitForState(page, state => state.relationshipFacets[npcId]?.trust === 70 && state.relationshipFacets[npcId]?.affection === 55, npcName + " repeated intro no additional reward");
@@ -99,7 +99,7 @@ async function revealSecret(page, district, npcName) {
   await secretTopic.waitFor({ state: "visible" });
   await secretTopic.click();
   await dialogue.getByRole("button", { name: "Beszélgetek erről" }).click();
-  await waitForState(page, state => state.narrativeState.runtime.dialogue.sessions[npcId]?.topicsSeen.includes(npcId + ":secret"), npcName + " authored secret reveal");
+  await waitForState(page, `state => state.narrativeState.runtime.dialogue.sessions.${npcId}?.topicsSeen.includes("${npcId}:secret")`, npcName + " authored secret reveal");
   await dialogue.locator(".npc-local-close").click();
   await page.locator(".dialogue-modal").waitFor({ state: "hidden" });
   await page.locator(".npc-local-modal .npc-local-close").click();
