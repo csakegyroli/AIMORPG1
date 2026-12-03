@@ -90,23 +90,26 @@ async function revealSecret(page, district, npcName) {
   await page.locator(".npc-local-modal .npc-local-actions").getByRole("button", { name: "Megszólítom" }).click();
   const dialogue = page.locator(".dialogue-modal");
   await dialogue.waitFor({ state: "visible" });
+  const npcId = npcName === "Vera Noll" ? "vera" : "cador";
+  const beforeIntro = await readState(page);
+  const baseline = beforeIntro.relationshipFacets[npcId];
   const introTopic = dialogue.locator(".dialogue-topics button").filter({ hasText: "Az ember, aki előtted áll" });
   await introTopic.waitFor({ state: "visible" });
   await introTopic.click();
   await dialogue.getByRole("button", { name: "Beszélgetek erről" }).click();
-  const npcId = npcName === "Vera Noll" ? "vera" : "cador";
-  await delay(500);
-  let introState = await readState(page);
-  console.log(npcName + " first intro snapshot:", JSON.stringify({
-    currentRegion: introState.currentRegion,
-    facets: introState.relationshipFacets[npcId],
-    session: introState.narrativeState.runtime.dialogue.sessions[npcId],
-    toast: await page.locator(".toast").innerText().catch(() => ""),
-  }));
-  await waitForState(page, `state => state.relationshipFacets.${npcId}?.trust === 70 && state.relationshipFacets.${npcId}?.affection === 55`, npcName + " first intro relationship reward");
+  const expectedTrust = baseline.trust + 1;
+  const expectedRespect = baseline.respect + 1;
+  const expectedAffection = baseline.affection + 1;
+  const rewardPredicate = `state => state.relationshipFacets.${npcId}?.trust === ${expectedTrust} && state.relationshipFacets.${npcId}?.respect === ${expectedRespect} && state.relationshipFacets.${npcId}?.affection === ${expectedAffection}`;
+  await waitForState(page, rewardPredicate, npcName + " first intro relationship reward");
   await introTopic.click();
   await dialogue.getByRole("button", { name: "Beszélgetek erről" }).click();
-  await waitForState(page, `state => state.relationshipFacets.${npcId}?.trust === 70 && state.relationshipFacets.${npcId}?.affection === 55`, npcName + " repeated intro no additional reward");
+  await waitForState(page, rewardPredicate, npcName + " repeated intro no additional reward");
+  const afterRepeat = await readState(page);
+  assert.equal(afterRepeat.relationshipFacets[npcId].trust, expectedTrust);
+  assert.equal(afterRepeat.relationshipFacets[npcId].respect, expectedRespect);
+  assert.equal(afterRepeat.relationshipFacets[npcId].affection, expectedAffection);
+
   const secretTopic = dialogue.locator(".dialogue-topics button").filter({ hasText: "Amit másoknak nem mond el" });
   await secretTopic.waitFor({ state: "visible" });
   await secretTopic.click();
@@ -160,8 +163,7 @@ async function runScenario(choice) {
   await setWorldHour(page, 12);
   await revealSecret(page, "Kapuváros", "Vera Noll");
   let state = await readState(page);
-  assert.equal(state.relationshipFacets.vera.trust, 70);
-  assert.equal(state.relationshipFacets.vera.affection, 55);
+  assert.ok(state.narrativeState.runtime.dialogue.sessions.vera.topicsSeen.includes("vera:secret"));
 
   await setWorldHour(page, 17);
   modal = await openMiriNetwork(page, 1);
@@ -171,8 +173,7 @@ async function runScenario(choice) {
   await setWorldHour(page, 12);
   await revealSecret(page, "Régi Piac", "Cador");
   state = await readState(page);
-  assert.equal(state.relationshipFacets.cador.trust, 70);
-  assert.equal(state.relationshipFacets.cador.affection, 55);
+  assert.ok(state.narrativeState.runtime.dialogue.sessions.cador.topicsSeen.includes("cador:secret"));
   assert.ok(state.worldMemories.some(memory => memory.npcId === "vera" && memory.tags.includes("secret")));
   assert.ok(state.worldMemories.some(memory => memory.npcId === "cador" && memory.tags.includes("secret")));
   assert.ok(state.journal.some(entry => entry.title.includes("Vera")));
