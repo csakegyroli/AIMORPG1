@@ -95,6 +95,14 @@ async function revealSecret(page, district, npcName) {
   await introTopic.click();
   await dialogue.getByRole("button", { name: "Beszélgetek erről" }).click();
   const npcId = npcName === "Vera Noll" ? "vera" : "cador";
+  await delay(500);
+  let introState = await readState(page);
+  console.log(npcName + " first intro snapshot:", JSON.stringify({
+    currentRegion: introState.currentRegion,
+    facets: introState.relationshipFacets[npcId],
+    session: introState.narrativeState.runtime.dialogue.sessions[npcId],
+    toast: await page.locator(".toast").innerText().catch(() => ""),
+  }));
   await waitForState(page, `state => state.relationshipFacets.${npcId}?.trust === 70 && state.relationshipFacets.${npcId}?.affection === 55`, npcName + " first intro relationship reward");
   await introTopic.click();
   await dialogue.getByRole("button", { name: "Beszélgetek erről" }).click();
