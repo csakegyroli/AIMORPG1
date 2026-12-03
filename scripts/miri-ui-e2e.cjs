@@ -86,17 +86,25 @@ async function revealSecret(page, district, npcName) {
   await page.locator(".npc-local-modal .npc-local-actions").getByRole("button", { name: "Megszólítom" }).click();
   const dialogue = page.locator(".dialogue-modal");
   await dialogue.waitFor({ state: "visible" });
+  const introTopic = dialogue.locator(".dialogue-topics button").filter({ hasText: "Az ember, aki előtted áll" });
+  await introTopic.waitFor({ state: "visible" });
+  await introTopic.click();
+  await dialogue.getByRole("button", { name: "Beszélgetek erről" }).click();
+  const npcId = npcName === "Vera Noll" ? "vera" : "cador";
+  await waitForState(page, state => state.relationshipFacets[npcId]?.trust === 70 && state.relationshipFacets[npcId]?.affection === 55, npcName + " first intro relationship reward");
+  await introTopic.click();
+  await dialogue.getByRole("button", { name: "Beszélgetek erről" }).click();
+  await waitForState(page, state => state.relationshipFacets[npcId]?.trust === 70 && state.relationshipFacets[npcId]?.affection === 55, npcName + " repeated intro no additional reward");
   const secretTopic = dialogue.locator(".dialogue-topics button").filter({ hasText: "Amit másoknak nem mond el" });
   await secretTopic.waitFor({ state: "visible" });
   await secretTopic.click();
   await dialogue.getByRole("button", { name: "Beszélgetek erről" }).click();
-  await waitForState(page, state => state.narrativeState.runtime.dialogue.sessions[npcName === "Vera Noll" ? "vera" : "cador"]?.topicsSeen.includes((npcName === "Vera Noll" ? "vera" : "cador") + ":secret"), npcName + " authored secret reveal");
+  await waitForState(page, state => state.narrativeState.runtime.dialogue.sessions[npcId]?.topicsSeen.includes(npcId + ":secret"), npcName + " authored secret reveal");
   await dialogue.locator(".npc-local-close").click();
   await page.locator(".dialogue-modal").waitFor({ state: "hidden" });
   await page.locator(".npc-local-modal .npc-local-close").click();
   await page.getByRole("dialog", { name: `${npcName} adatlapja` }).waitFor({ state: "hidden" });
 }
-
 async function openMiriNetwork(page, expectedQuality) {
   await openNpc(page, "Vörös Utcák", "Miri");
   const modal = page.locator(".npc-local-modal");
