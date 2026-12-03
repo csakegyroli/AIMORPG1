@@ -16,6 +16,6 @@ const dup=run(r.state,"line-gate-001-02","reject",4,"reject");assert.equal(dup.d
 const collision=run(r.state,"line-gate-001-02","accept",4,"reject");assert.equal(collision.collision,true);
 const failedBase=base(),failed=run(failedBase,"line-gate-001-01","accept",99,"failed-preflight");assert.equal(failed.success,false);assert.equal(failed.state.transactions["failed-preflight"],undefined);assert.equal(failed.state,failedBase);
 const round=s.normalizeShipmentState(JSON.parse(JSON.stringify(r.state)),ids);assert.equal(round.shipments["shipment-gate-001"].custodyEvents.length,r.state.shipments["shipment-gate-001"].custodyEvents.length);
-assert.deepEqual(s.normalizeShipmentState(undefined,ids),s.createEmptyShipmentState());
+assert.deepEqual(s.migrateShipmentState(6,{shipments:{"legacy":{"id":"legacy"}}},ids),s.createEmptyShipmentState());assert.deepEqual(s.migrateShipmentState(6,{shipments:{"legacy":{"id":"legacy"}}},ids),s.migrateShipmentState(6,{shipments:{"legacy":{"id":"legacy"}}},ids));assert.equal(s.migrateShipmentState(7,r.state,ids).shipments["shipment-gate-001"].id,"shipment-gate-001");
 let done=run(base(),"line-gate-001-01","accept",8,"a");done=run(done.state,"line-gate-001-02","reject",4,"b");done=run(done.state,"line-gate-001-03","accept",6,"c");assert.equal(done.state.shipments["shipment-gate-001"].status,"completed");
 console.log("DAMAR SHIPMENT SMOKE PASS: full/partial, multi-line, hold/release, reject, quantity invariants, invalid item/line/quantity, duplicate, collision, preflight neutrality, reload, v6 empty migration, completion.");
