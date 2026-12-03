@@ -60,6 +60,7 @@ global.window = {
 };
 
 const { useGameStore } = require("../src/lib/store.ts");
+const { createNpcTransactionGuard } = require("../src/lib/npcTransaction.ts");
 const { ITEMS, NPC_FUNCTIONS, NPCS } = require("../src/lib/content.ts");
 const { marketPrice } = require("../src/lib/rules.ts");
 const { isMarketEligible, itemAvailableInRegion } = require("../src/lib/itemSystem.ts");
@@ -187,6 +188,21 @@ const receiptEnvelope = JSON.parse(localStorageData.get("aimorpg-npc-transaction
 assert.equal(receiptEnvelope.version, 1);
 assert.ok(Array.isArray(receiptEnvelope.receipts));
 assert.ok(receiptEnvelope.receipts.length <= 128);
+
+// The reusable helper enforces its configured receipt cap and persists a versioned envelope.
+const boundedReceiptData = new Map();
+const boundedStorage = {
+  getItem: key => boundedReceiptData.has(key) ? boundedReceiptData.get(key) : null,
+  setItem: (key, value) => boundedReceiptData.set(key, String(value)),
+};
+const boundedGuard = createNpcTransactionGuard(2, boundedStorage);
+for (let index = 1; index <= 3; index++) {
+  const result = boundedGuard.execute("bounded-action-" + index, "fingerprint-" + index, () => ({success:true,message:"done-" + index}));
+  assert.equal(result.status, "executed");
+}
+const boundedEnvelope = JSON.parse(boundedReceiptData.get("aimorpg-npc-transaction-receipts-v1"));
+assert.equal(boundedEnvelope.version, 1);
+assert.deepEqual(boundedEnvelope.receipts.map(receipt => receipt.actionId), ["bounded-action-2", "bounded-action-3"]);
 
 // Stable action ID: immediate retry returns the prior success and is state-neutral.
 resetClock();
