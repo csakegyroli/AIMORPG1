@@ -805,7 +805,7 @@ function HavelCardGamePanel({ game, notify }: { game: GameState; notify: (messag
         </div>
       </div>
     </div>
-    {state.phase === "playing" && <p className="havel-turn-hint" data-testid="havel-turn-hint">{state.currentTrick?.havelCard ? `Havel ${label(state.currentTrick.havelCard)} lapot tett le. ${state.currentTrick.havelCard.suit} színt kell követned, ha van ilyen lapod.` : "Te kezded az ütést. Válassz bármelyik lapodból."}</p>}
+    {state.phase === "playing" && <p className="havel-turn-hint" data-testid="havel-turn-hint">{state.currentTrick?.havelCard ? `Havel ${label(state.currentTrick.havelCard)} lapot tett le. ${HAVEL_SUIT_NAMES[state.currentTrick.havelCard.suit]} színt kell követned, ha van ilyen lapod.` : "Te kezded az ütést. Válassz bármelyik lapodból."}</p>}
     <div className="havel-hand-area">
       <div className="havel-hand-title"><b>A KEZED</b><small>{state.playerHand.length} lap maradt · a jelölt lapok játszhatók ki</small></div>
       <div className="havel-hand" data-testid="havel-hand">
