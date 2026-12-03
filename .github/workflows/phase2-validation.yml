@@ -30,7 +30,16 @@ jobs:
         run: npm run test:eldra
       - name: Existing project smoke tests
         run: npm test
+      - name: Install Chromium browser test runner
+        if: success()
+        run: |
+          npm install --no-save --no-package-lock playwright@1.57.0
+          npx playwright install --with-deps chromium
+      - name: Eldra player-facing Chromium E2E
+        if: success()
+        run: node scripts/eldra-ui-e2e.cjs
       - name: TypeScript validation
+        if: always()
         run: npm run lint
       - name: Production build
         if: always()
