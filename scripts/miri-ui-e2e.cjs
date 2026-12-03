@@ -69,8 +69,10 @@ async function setWorldHour(page, hour) {
 
 async function openNpc(page, districtName, npcName) {
   if (!page.__miriMapOpened) {
-    await page.getByRole("button", { name: "Jelenlegi hely részletei" }).click();
+    await page.locator(".capital-world-hero-actions").getByRole("button", { name: "Jelenlegi hely részletei" }).click();
     page.__miriMapOpened = true;
+    await page.locator(".outskirts-world").waitFor({ state: "visible", timeout: 10000 });
+    console.log("Miri E2E map opened; district cards:", await page.locator(".outskirts-world .district-card").count());
   } else {
     await page.getByRole("button", { name: "Városrészek" }).click();
   }
