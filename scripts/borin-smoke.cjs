@@ -128,6 +128,7 @@ try {
   assert.match(gameClient, /Hiányzik:/);
   assert.match(gameClient, /forge-operation-result/);
   assert.match(gameClient, /operationConfirmed/);
+  assert.match(gameClient, /craftOutputFits/, "craft capacity must account for consumed recipe materials");
   assert.match(gameClient, /npc\.id==="garran" \? \(availableTargets\.length>0/, "full dismantle list must be scoped to Borin");
   assert.match(gameClient, /availableTargets\.slice\(0,10\)/, "other forge NPCs retain the existing dismantle list behavior");
   assert.match(itemSystem, /export function isForgeProtectedItem/);
