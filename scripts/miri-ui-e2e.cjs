@@ -73,8 +73,8 @@ async function openNpc(page, districtName, npcName) {
     page.__miriMapOpened = true;
     await page.locator(".outskirts-world").waitFor({ state: "visible", timeout: 10000 });
     console.log("Miri E2E map opened; district cards:", await page.locator(".outskirts-world .district-card").count());
-  } else {
-    await page.getByRole("button", { name: "Városrészek" }).click();
+  } else if (await page.locator(".outskirts-world.outskirts-detail").isVisible().catch(() => false)) {
+    await page.locator(".outskirts-world.outskirts-detail .back-map").click();
   }
   const district = page.locator(".outskirts-world .district-card").filter({ hasText: districtName }).first();
   await district.waitFor({ state: "visible", timeout: 10000 });
