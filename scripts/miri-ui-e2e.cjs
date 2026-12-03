@@ -215,7 +215,7 @@ async function runScenario(choice) {
     memories: state.worldMemories.filter(memory => memory.tags.includes("source-feedback")),
   }), committedSnapshot, "reload must preserve the once-only decision without changing persisted state");
   await setWorldHour(page, 17);
-  const reopened = await openMiriNetwork(page);
+  const reopened = await openMiriNetwork(page, 2);
   assert.equal(await reopened.getByRole("button", { name: "Visszajelzek, a forrásokat védve" }).count(), 0);
   assert.equal(await reopened.getByRole("button", { name: "Felfedem a forrásokat" }).count(), 0);
   assert.deepEqual(pageErrors, [], "Miri user path must not throw browser runtime errors");
