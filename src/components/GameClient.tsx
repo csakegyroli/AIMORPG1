@@ -805,7 +805,7 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
             <p>{rovanCaseView.detail}</p>
             {rovanCaseView.approachLabel && <><strong>Aktív útvonal: {rovanCaseView.approachLabel}</strong><p>A következő hivatkozások szükségesek ehhez az útvonalhoz:</p><ul>{rovanCaseView.requirements.map(requirement=><li key={requirement.id}><b>{requirement.label}</b> — {requirement.source}<small>{requirement.detail}</small><em>Nincs bekötött, ellenőrizhető runtime-hivatkozás</em></li>)}</ul></>}
             <p><b>Bizonyítékállapot:</b> nincs beolvasott Evidence-hivatkozás; ezért hitelesített bizonyítékot a felület nem jelez.</p>
-            <p><b>Ügyjelentés:</b> jelenleg nem adható le. A SideQuestRuntime ügyazonosító nem helyettesíti a közös Case/Evidence-hivatkozást.</p>
+            <p><b>Ügyjelentés:</b> jelenleg nem adható le. A SideQuestRuntime rekordazonosító nem helyettesíti a közös Case/Evidence-hivatkozást.</p>
           </div>
           <button className="outline-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id,"rovan:report");notify(r.message)}}>Jelentés leadása</button>
         </>}

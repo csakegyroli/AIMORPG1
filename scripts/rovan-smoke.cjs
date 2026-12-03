@@ -59,6 +59,14 @@ assert.equal(shipmentView.requirements.length, 3);
 assert.equal(shipmentView.requirements[0].source, "Kanonikus Shipment aggregate");
 assert.equal(shipmentView.canSubmitReport, false);
 
+
+const closedView = getRovanInvestigationView({ [ROVAN_CASE_FLAG_KEYS.status]: "closed", [ROVAN_CASE_FLAG_KEYS.approach]: "formal_documents" });
+assert.equal(closedView.caseState, "closed");
+assert.equal(closedView.canSubmitReport, false);
+const invalidStoredRoute = getRovanInvestigationView({ [ROVAN_CASE_FLAG_KEYS.status]: "open", [ROVAN_CASE_FLAG_KEYS.approach]: "unapproved_route" });
+assert.equal(invalidStoredRoute.caseState, "route_required");
+assert.equal(invalidStoredRoute.requirements.length, 0);
+
 const storeSource = fs.readFileSync(path.join(__dirname, "..", "src", "lib", "store.ts"), "utf8");
 const uiSource = fs.readFileSync(path.join(__dirname, "..", "src", "components", "GameClient.tsx"), "utf8");
 assert.match(storeSource, /npcId==="rovan" && fn\.id==="fn-rovan"/);
