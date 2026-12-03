@@ -770,7 +770,7 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
   const [shipmentAction, setShipmentAction] = useState<"accept" | "hold" | "reject">("accept");
   const [shipmentQuantity, setShipmentQuantity] = useState("1");
   const shipmentList = Object.values(game.shipments.shipments);
-  const selectedShipment = shipmentList.find(s => s.id === selectedShipmentId) ?? shipmentList[0] ?? null;
+  const selectedShipment = shipmentList.find(s => s.id === selectedShipmentId) ?? shipmentList[shipmentList.length - 1] ?? null;
   const selectedLine = selectedShipment?.manifestLines.find(line => line.id === selectedLineId) ?? selectedShipment?.manifestLines[0] ?? null;
   const availableTargets = game.inventory.filter(inv=>Boolean(getItem(inv.itemId).slot));
   const regionItems = regionalMarketItems(npc.region).filter(item => isMarketEligible(item));
