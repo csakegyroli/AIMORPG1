@@ -59,3 +59,9 @@ export function applyShipmentLineAction(state:ShipmentState,input:{shipmentId:st
  const nextState={shipments:{...state.shipments,[shipment.id]:updated},transactions:{...state.transactions,[input.transactionId]:{payload,result:"committed" as const,eventIds:[eventId]}}};
  return{success:true,message:`${input.quantity} egység ${outcome}. A játékos inventoryja és aranya nem változott.`,state:nextState,changed:true};
 }
+
+export function migrateShipmentState(saveVersion: unknown, raw: unknown, knownItemIds: readonly string[]): ShipmentState {
+  return typeof saveVersion !== "number" || saveVersion < 7
+    ? createEmptyShipmentState()
+    : normalizeShipmentState(raw, knownItemIds);
+}
