@@ -324,6 +324,34 @@ try {
     assert.match(fullHp.message, /Nem történt levonás/);
   }
 
+  // P — terminal lifecycle rejects double cancel/commit and allows a clean next submission.
+  {
+    const controller = createInnSubmissionController();
+    const first = "alma:lifecycle:first0001";
+    assert.equal(controller.begin(first), true);
+    assert.equal(controller.getStatus(), "pending");
+    assert.equal(controller.cancel(first), true);
+    assert.equal(controller.cancel(first), false, "a cancelled submission cannot be cancelled twice");
+    assert.equal(controller.canCommit(first), false, "a cancelled submission cannot commit");
+    assert.equal(controller.commit(first), false, "cancel wins before commit");
+    assert.equal(controller.getStatus(), "cancelled");
+    controller.reset();
+    assert.equal(controller.getStatus(), "idle");
+    const second = "alma:lifecycle:second001";
+    assert.equal(controller.begin(second), true, "a fresh submission may start after reset");
+    assert.equal(controller.commit(second), true);
+    assert.equal(controller.commit(second), false, "a committed submission cannot commit twice");
+    assert.equal(controller.cancel(second), false, "a committed submission cannot be cancelled");
+    assert.equal(controller.getStatus(), "committed");
+  }
+
+  // The production Store must use the same feedback formatter tested above.
+  {
+    const storeSource = fs.readFileSync(path.join(root, "src/lib/store.ts"), "utf8");
+    assert.match(storeSource, /formatAlmaInnPlayerFeedback\(transaction/);
+    assert.doesNotMatch(storeSource, /transaction\.message === "insufficient-gold" \? "A pihenés ára 60 arany\."/);
+  }
+
   console.log("A — insufficient gold / unchanged balances / same-ID retry: PASS");
   console.log("B — maximum HP / unchanged balances / same-ID retry: PASS");
   console.log("C — fn.itemIds rejection / unchanged balances / same-ID allow-list retry: PASS");
@@ -341,6 +369,7 @@ try {
   console.log("M — one-hour/60g rest, 10% HP, heartyStew 20%, gateRations non-healing: PASS");
   console.log("N — stale callback after cancel/restart cannot reset newer UI submission: PASS");
   console.log("O — player-facing rest/food feedback matches actual costs and outcomes: PASS");
+  console.log("P — cancel/commit terminal lifecycle and fresh retry: PASS");
 } finally {
   fs.rmSync(temp, { recursive: true, force: true });
 }
