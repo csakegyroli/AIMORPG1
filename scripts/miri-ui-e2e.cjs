@@ -95,22 +95,28 @@ async function revealSecret(page, district, npcName) {
   await page.getByRole("dialog", { name: `${npcName} adatlapja` }).waitFor({ state: "hidden" });
 }
 
-async function openMiriNetwork(page) {
+async function openMiriNetwork(page, expectedQuality) {
   await openNpc(page, "Vörös Utcák", "Miri");
   const modal = page.locator(".npc-local-modal");
   await modal.locator(".npc-function-open").click();
-  await modal.getByRole("button", { name: "Felveszem a nyomot" }).click();
-  await waitForState(page, state => state.worldMemories.some(memory => memory.npcId === "miri" && memory.tags.includes("miri-lead:black-coin-pattern")), "Miri evidence-backed lead registration");
-  await modal.getByText("Forrásminőség: 0/2", { exact: false }).waitFor({ state: "visible" });
+  const state = await readState(page);
+  const registered = state.worldMemories.some(memory => memory.npcId === "miri" && memory.tags.includes("miri-lead:black-coin-pattern"));
+  if (!registered) {
+    await modal.getByRole("button", { name: "Felveszem a nyomot" }).click();
+    await waitForState(page, current => current.worldMemories.some(memory => memory.npcId === "miri" && memory.tags.includes("miri-lead:black-coin-pattern")), "Miri evidence-backed lead registration");
+  }
+  await modal.getByText(new RegExp("Forrásminőség: " + expectedQuality + "/2")).waitFor({ state: "visible" });
   await modal.getByText("Vera Noll", { exact: false }).waitFor({ state: "visible" });
   await modal.getByText("Cador", { exact: false }).waitFor({ state: "visible" });
-  await modal.getByText("Forrásminőség: 1/2", { exact: false }).waitFor({ state: "visible" }).catch(() => {});
-  await modal.getByText("Forrásminőség: 2/2", { exact: false }).waitFor({ state: "visible" });
-  assert.match(await modal.innerText(), /Vera: feltárt személyes forrás/);
-  assert.match(await modal.innerText(), /Cador: feltárt könyvelési forrás/);
+  if (expectedQuality >= 1) assert.match(await modal.innerText(), /Vera: feltárt személyes forrás/);
+  if (expectedQuality >= 2) assert.match(await modal.innerText(), /Cador: feltárt könyvelési forrás/);
   return modal;
 }
 
+async function closeMiri(page) {
+  await page.locator(".npc-local-modal .npc-local-close").click();
+  await page.getByRole("dialog", { name: "Miri adatlapja" }).waitFor({ state: "hidden" });
+}
 async function runScenario(choice) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();
@@ -124,12 +130,23 @@ async function runScenario(choice) {
   await page.locator(".prologue-backdrop").waitFor({ state: "hidden" }).catch(() => {});
   await seedSave(page);
 
+  await setWorldHour(17);
+  let modal = await openMiriNetwork(page, 0);
+  assert.match(await modal.innerText(), /Forrásminőség: 0\/2/);
+  await closeMiri(page);
+
   await setWorldHour(12);
   await revealSecret(page, "Kapuváros", "Vera Noll");
   let state = await readState(page);
   assert.equal(state.relationshipFacets.vera.trust, 70);
   assert.equal(state.relationshipFacets.vera.affection, 55);
 
+  await setWorldHour(17);
+  modal = await openMiriNetwork(page, 1);
+  assert.match(await modal.innerText(), /Forrásminőség: 1\/2/);
+  await closeMiri(page);
+
+  await setWorldHour(12);
   await revealSecret(page, "Régi Piac", "Cador");
   state = await readState(page);
   assert.equal(state.relationshipFacets.cador.trust, 70);
@@ -140,12 +157,11 @@ async function runScenario(choice) {
   assert.ok(state.journal.some(entry => entry.title.includes("Cador")));
 
   await setWorldHour(17);
-  const modal = await openMiriNetwork(page);
+  modal = await openMiriNetwork(page, 2);
   state = await readState(page);
   assert.equal(Number(state.worldMemories.some(memory => memory.npcId === "vera" && memory.tags.includes("secret")))
     + Number(state.worldMemories.some(memory => memory.npcId === "cador" && memory.tags.includes("secret"))), 2);
   assert.match(await modal.innerText(), /Forrásminőség: 2\/2/);
-
   const buttonName = choice === "protect" ? "Visszajelzek, a forrásokat védve" : "Felfedem a forrásokat";
   await modal.getByRole("button", { name: buttonName }).click();
   await waitForState(page, current => current.worldMemories.some(memory => memory.npcId === "miri"
