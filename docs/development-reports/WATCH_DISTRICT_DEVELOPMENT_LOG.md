@@ -204,3 +204,40 @@ The failing TypeScript expressions at the cited lines were compared with the cur
 - Runtime verification, Rovan case outcome logic, reward idempotency and end-to-end QA remain blocked until the dependencies above exist and are approved.
 
 **Rovan remains IN PROGRESS. No evidence is verified; no case conclusion or reward settlement is enabled. Lena remains NOT STARTED / NOT AUTHORIZED.**
+
+
+## 2026-12-03 — Rovan type fix and Damar Shipment integration
+
+- **Starting SHA:** `214752aeb768fe555a13746924aab6f28e7cca6e`
+- **Validated implementation SHA:** `4a7775cda71dd86d34e093f4eb599e8d698c85a8`
+- **Branch:** `watch-district/phase-2-rovan`; no merge, rebase, or cherry-pick performed.
+
+### Borin-aligned type fix
+
+- Applied the narrow `keyof ReturnType<typeof questEffectiveStats>` typing to `req.stat` in both requirement satisfaction and label rendering.
+- Applied `keyof GameState["relationships"]` typing to `req.npcId` in both requirement satisfaction and label rendering.
+- Did not copy Miri's `Record<string,string[]>` casts. The remaining district text lookup now uses `Reflect.get` with explicit `string[]` local types, preserving the existing property lookup and empty-array fallback without broad casts.
+- Type-only changes to the quest requirement keys do not alter runtime key values or quest outcomes.
+
+### Damar Shipment candidate integrated
+
+- Inspected `gate-city/phase-2-damar`: its Shipment service, store integration, Damar warehouse UI, and dedicated shipment smoke suite were present on that branch. The shared architecture already approves Shipment aggregate + Shipment-scoped custody event log + line-level receipt as the target model.
+- Ported the existing `src/lib/shipmentService.ts` implementation and its `scripts/damar-shipment-smoke.cjs` regression suite into this branch; this was a file-level port, not a cherry-pick.
+- Integrated Shipment state into `GameData` with save version 7, legacy v6 empty-state migration, Damar line-processing and shipment-creation store actions, and the Damar warehouse UI.
+- Rovan's `shipment_records` view now reads the actual Shipment aggregate: Shipment ID, manifest-line ID, and Shipment-scoped custody-event ID are displayed as stable references. Existing records are **unverified**, never `verified`; Vera's inspection reference remains missing.
+- Rovan still cannot submit a report or close the case. No Evidence model/adapter, authenticity verifier, parallel custody store, adjudication, reward settlement, or case outcome was added.
+
+### Validation — GitHub Actions run 47111414398
+
+| Check | Result |
+|---|---|
+| `npm ci` | PASS |
+| Focused Rovan smoke | PASS |
+| Damar Shipment smoke | PASS |
+| Full `npm test` | PASS |
+| `npm run lint` | PASS |
+| `npm run build` | PASS |
+
+Production build completed optimized compilation, TypeScript validation, and static page generation. `npm ci` reported 5 dependency vulnerabilities (1 moderate, 3 high, 1 critical); no dependency remediation was attempted.
+
+**Current Rovan status:** shipment source references are available but unverified; Vera inspection and shared Evidence/adjudication contract remain blockers. No case conclusion or reward is enabled. Lena remains NOT STARTED / NOT AUTHORIZED.
