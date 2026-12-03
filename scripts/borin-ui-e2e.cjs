@@ -31,13 +31,13 @@ async function readState(page) {
   return page.evaluate(key => JSON.parse(localStorage.getItem(key)), SAVE_KEY);
 }
 
-async function waitForState(page, predicate, description) {
-  await page.waitForFunction(({ key, fnSource }) => {
+async function waitForState(page, predicate, description, expected = null) {
+  await page.waitForFunction(({ key, fnSource, expectedValue }) => {
     const raw = localStorage.getItem(key);
     if (!raw) return false;
-    try { return (0, eval)("(" + fnSource + ")")(JSON.parse(raw)); }
+    try { return (0, eval)("(" + fnSource + ")")(JSON.parse(raw), expectedValue); }
     catch { return false; }
-  }, { key: SAVE_KEY, fnSource: predicate.toString() }, { timeout: 12000 })
+  }, { key: SAVE_KEY, fnSource: predicate.toString(), expectedValue: expected }, { timeout: 12000 })
     .catch(error => { throw new Error("Timed out waiting for " + description + "\n" + error.message); });
 }
 
