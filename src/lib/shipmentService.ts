@@ -21,7 +21,7 @@ export function createShipment(id:string,lines:NewShipmentLine[],known:readonly 
 }
 export function createInitialShipmentState(known:readonly string[]):ShipmentState{
  const s=createShipment("shipment-gate-001",[{id:"line-gate-001-01",itemId:"warehouseSeal",sourceLot:"lot-rakpart-17",declaredQuantity:8},{id:"line-gate-001-02",itemId:"sealedLedger",sourceLot:"lot-rakpart-18",declaredQuantity:4},{id:"line-gate-001-03",itemId:"merchantInk",sourceLot:"lot-rakpart-19",declaredQuantity:6}],known,1796300000000);
- return s?{shipments:{[s.id]:s},transactions:{}}:createEmptyShipmentState();
+ return s?{shipments:{[s.id]:s}}:createEmptyShipmentState();
 }
 export function normalizeShipmentState(raw:unknown,known:readonly string[]):ShipmentState{
  if(!raw||typeof raw!=="object"||Array.isArray(raw))return createEmptyShipmentState();
@@ -31,11 +31,11 @@ export function normalizeShipmentState(raw:unknown,known:readonly string[]):Ship
   for(const z of c.manifestLines){if(!z||typeof z!=="object"||Array.isArray(z))continue;const l=z as Record<string,unknown>;if(typeof l.id!=="string"||ids.has(l.id)||typeof l.itemId!=="string"||!known.includes(l.itemId)||!positive(l.declaredQuantity))continue;const a=nonnegative(l.acceptedQuantity)?l.acceptedQuantity:0,r=nonnegative(l.rejectedQuantity)?l.rejectedQuantity:0,h=nonnegative(l.heldQuantity)?l.heldQuantity:0;if(a+r+h>l.declaredQuantity)continue;ids.add(l.id);lines.push({id:l.id,itemId:l.itemId,sourceLot:typeof l.sourceLot==="string"?l.sourceLot:"legacy-lot",declaredQuantity:l.declaredQuantity,acceptedQuantity:a,rejectedQuantity:r,heldQuantity:h,remainingQuantity:l.declaredQuantity-a-r-h})}
   if(!lines.length)continue;
   const events=Array.isArray(c.custodyEvents)?c.custodyEvents.filter((z):z is ShipmentEvent=>{if(!z||typeof z!=="object"||Array.isArray(z))return false;const e=z as Record<string,unknown>;return typeof e.id==="string"&&e.shipmentId===id&&typeof e.lineId==="string"&&ids.has(e.lineId)&&["dispatched","accepted","held","rejected","hold_released_accepted","hold_released_rejected"].includes(String(e.eventType))&&nonnegative(e.quantity)&&typeof e.actor==="string"&&typeof e.transactionId==="string"&&typeof e.timestamp==="number"&&["shipper","gate-city-intake","gate-city-warehouse","warehouse-inspection-hold"].includes(String(e.fromHolder))&&["shipper","gate-city-intake","gate-city-warehouse","warehouse-inspection-hold"].includes(String(e.toHolder))}).slice(-500):[];
-  shipments[id]={id,senderRef:c.senderRef,recipientRef:c.recipientRef,status:statusOf(lines),manifestLines:lines,custodyEvents:events,createdAt:typeof c.createdAt==="number"?c.createdAt:0,updatedAt:typeof c.updatedAt==="number"?c.updatedAt:0};
+  const txSrc=c.transactions&&typeof c.transactions==="object"&&!Array.isArray(c.transactions)?c.transactions as Record<string,unknown>:{},transactions:Shipment["transactions"]={};
+  for(const[txId,rawTx]of Object.entries(txSrc)){if(!txId||!rawTx||typeof rawTx!=="object"||Array.isArray(rawTx))continue;const tx=rawTx as Record<string,unknown>;if(typeof tx.payload==="string"&&tx.result==="committed"&&Array.isArray(tx.eventIds)&&tx.eventIds.every(x=>typeof x==="string"))transactions[txId]={payload:tx.payload,result:"committed",eventIds:(tx.eventIds as string[]).slice(0,100)}}
+  shipments[id]={id,senderRef:c.senderRef,recipientRef:c.recipientRef,status:statusOf(lines),manifestLines:lines,custodyEvents:events,transactions,createdAt:typeof c.createdAt==="number"?c.createdAt:0,updatedAt:typeof c.updatedAt==="number"?c.updatedAt:0};
  }
- const txSrc=o.transactions&&typeof o.transactions==="object"&&!Array.isArray(o.transactions)?o.transactions as Record<string,unknown>:{},transactions:ShipmentState["transactions"]={};
- for(const[id,v]of Object.entries(txSrc)){if(!v||typeof v!=="object"||Array.isArray(v))continue;const t=v as Record<string,unknown>;if(id&&typeof t.payload==="string"&&t.result==="committed"&&Array.isArray(t.eventIds)&&t.eventIds.every(x=>typeof x==="string"))transactions[id]={payload:t.payload,result:"committed",eventIds:(t.eventIds as string[]).slice(0,100)}}
- return{shipments,transactions};
+ return{shipments};
 }
 export function applyShipmentLineAction(state:ShipmentState,input:{shipmentId:string;lineId:string;action:ShipmentAction;quantity:number;transactionId:string;bucket?:ShipmentBucket;actor?:string},known:readonly string[],now=Date.now()):ShipmentCommandResult{
  const bucket=input.bucket??"remaining",payload=JSON.stringify({shipmentId:input.shipmentId,lineId:input.lineId,action:input.action,quantity:input.quantity,bucket,actor:input.actor??"damar"});
