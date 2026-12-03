@@ -18,7 +18,8 @@ import { EyeEntity, EyeMark } from "@/components/EyeEntity";
 import { NPC_PORTRAIT_ART, REGION_ART, districtArtFor, itemArtFor, itemArtKindFor } from "@/lib/visualAssets";
 import { API_BASE, apiJson, errorMessage } from "@/lib/clientApi";
 import type { GameState } from "@/lib/store";
-import type { AvatarId, EquipmentSlot, ItemDefinition, QuestDefinition, RegionId, ViewId } from "@/lib/types";
+import type { AvatarId, EquipmentSlot, ItemDefinition, QuestDefinition, RegionId, ViewId, HavelCard, HavelGameMode } from "@/lib/types";
+import { HAVEL_SUIT_NAMES, havelLegalPlayerCards } from "@/lib/havelCardGame";
 
 const navGroups: { id: string; label: string; items: { id: ViewId; icon: string; label: string }[] }[] = [
   { id: "kingdom", label: "A királyság", items: [
@@ -757,6 +758,75 @@ function LockedRegionModal({ game, regionId, onClose }: { game: GameState; regio
 
 function safeItemSourceLabel(item: ItemDefinition){ return item.origin ?? (item.regions?.length ? item.regions.join(", ") : "Ismeretlen eredet"); }
 
+function HavelCardGamePanel({ game, notify }: { game: GameState; notify: (message: string) => void }) {
+  const state = game.havelCardGame;
+  const legalIds = new Set(havelLegalPlayerCards(state).map(card => card.id));
+  const lastTrick = state.history[state.history.length - 1] ?? null;
+  const visibleTrick = state.currentTrick ?? lastTrick;
+  const label = (card: HavelCard | null | undefined) => card ? `${HAVEL_SUIT_NAMES[card.suit]} ${card.rank}` : "Még nincs lap";
+  const start = (mode: HavelGameMode) => { const result = game.startHavelGame(mode); notify(result.message); };
+  const play = (card: HavelCard) => { const result = game.playHavelCard(card.id); if (!result.success) notify(result.message); };
+  const modeLabel = state.mode === "practice" ? "Gyakorló mód" : state.mode === "competition" ? "Hárommérkőzéses kihívás" : "Nincs aktív mód";
+  const phaseLabel = state.phase === "playing" ? "Folyamatban" : state.phase === "trickComplete" ? "Ütés lezárva" : state.phase === "matchComplete" ? "Mérkőzés vége" : state.phase === "challengeComplete" ? "Kihívás lezárva" : "Válassz játékmódot";
+  return <section className="havel-cardgame" data-testid="havel-cardgame">
+    <header className="havel-cardgame-head">
+      <div><span>HAVEl KÁRTYAKLUBJA</span><h4>Vas és árnyék</h4><p>Ötkörös, ütésvivő párbaj. Minden döntés a kezedben lévő lapokon és az adun múlik.</p></div>
+      <div className="havel-cardgame-status"><small>{modeLabel}</small><b>{phaseLabel}</b></div>
+    </header>
+    <div className="havel-rules-strip">
+      <b>Gyors szabályok</b>
+      <span>20 lap · 4 szín · 1–5 érték</span>
+      <span>Kötelező színkövetés, ha van ilyen lapod</span>
+      <span>Adu: Vas → Vér → Árny → Pecsét → Vas</span>
+      <span>Az ütés nyertese vezet a következő körben; azonos erőnél a kezdő nyer</span>
+    </div>
+    {(state.phase === "idle" || state.phase === "matchComplete" || state.phase === "challengeComplete") && <div className="havel-mode-select">
+      <button type="button" onClick={() => start("practice")}>Gyakorló mód indítása</button>
+      <button type="button" onClick={() => start("competition")}>Versenykihívás indítása</button>
+    </div>}
+    <div className="havel-score-row">
+      <div><small>TE ÜTÉSEID</small><strong data-testid="havel-player-score">{state.playerTricks}</strong></div>
+      <div className="havel-round"><small>{state.mode === "competition" ? `MÉRKŐZÉS ${state.matchNumber}/3 · ` : ""}KÖR</small><strong data-testid="havel-round">{state.trickNumber || "—"}/5</strong><em>Adu: {HAVEL_SUIT_NAMES[state.trumpSuit]}</em></div>
+      <div><small>HAVEL ÜTÉSEI</small><strong data-testid="havel-havel-score">{state.havelTricks}</strong></div>
+    </div>
+    {state.mode === "competition" && <div className="havel-challenge-progress" data-testid="havel-challenge-progress">Kihívás: te {state.challenge.playerWins} · Havel {state.challenge.havelWins} · döntetlen {state.challenge.draws} · lezárt mérkőzés {state.challenge.completedMatches}/3</div>}
+    <div className="havel-table" aria-label="Kártyaasztal">
+      <div className="havel-table-seat">
+        <small>HAVEL LAPJA</small>
+        <div className={visibleTrick?.havelCard ? "havel-played-card" : "havel-played-card empty"} data-testid="havel-played-card">
+          {visibleTrick?.havelCard ? <><b>{label(visibleTrick.havelCard)}</b><span>{visibleTrick.havelCard.suit === state.trumpSuit ? "ADU" : "KIJÁTSZVA"}</span></> : "Havel még nem játszott"}
+        </div>
+      </div>
+      <div className="havel-table-center"><span>✦</span><b>{state.phase === "playing" ? state.leader === "player" ? "Te vezetsz" : "Havel vezet" : state.phase === "trickComplete" || state.phase === "matchComplete" || state.phase === "challengeComplete" ? state.lastResult : "A lapok az asztalon"}</b></div>
+      <div className="havel-table-seat">
+        <small>A TE LAPOD</small>
+        <div className={visibleTrick?.playerCard ? "havel-played-card player" : "havel-played-card empty"} data-testid="havel-player-played-card">
+          {visibleTrick?.playerCard ? <><b>{label(visibleTrick.playerCard)}</b><span>{visibleTrick.playerCard.suit === state.trumpSuit ? "ADU" : "KIJÁTSZVA"}</span></> : "Válassz lapot a kezedből"}
+        </div>
+      </div>
+    </div>
+    {state.phase === "playing" && <p className="havel-turn-hint" data-testid="havel-turn-hint">{state.currentTrick?.havelCard ? `Havel ${label(state.currentTrick.havelCard)} lapot tett le. ${state.currentTrick.havelCard.suit} színt kell követned, ha van ilyen lapod.` : "Te kezded az ütést. Válassz bármelyik lapodból."}</p>}
+    <div className="havel-hand-area">
+      <div className="havel-hand-title"><b>A KEZED</b><small>{state.playerHand.length} lap maradt · a jelölt lapok játszhatók ki</small></div>
+      <div className="havel-hand" data-testid="havel-hand">
+        {state.playerHand.map(card => {
+          const playable = legalIds.has(card.id);
+          return <button type="button" key={card.id} data-testid={`havel-card-${card.id}`} aria-label={`Kijátszom ${label(card)}`} className={`havel-card ${playable ? "playable" : "locked"}`} disabled={!playable} onClick={() => play(card)}>
+            <small>{HAVEL_SUIT_NAMES[card.suit]}</small><strong>{card.rank}</strong><em>{playable ? "KIJÁTSZHATÓ" : "SZÍNKÖVETÉS"}</em>
+          </button>;
+        })}
+        {!state.playerHand.length && <span className="havel-hand-empty">A kezed kiürült.</span>}
+      </div>
+    </div>
+    {state.phase === "trickComplete" && <div className="havel-result-panel" data-testid="havel-trick-result"><b>{state.lastResult}</b><span>Állás: {state.playerTricks}–{state.havelTricks}</span><button type="button" onClick={() => { const r = game.advanceHavelTrick(); notify(r.message); }}>Következő ütés</button></div>}
+    {state.phase === "matchComplete" && <div className="havel-result-panel match" data-testid="havel-match-result"><b>{state.lastResult}</b><span>Végeredmény: {state.playerTricks}–{state.havelTricks}</span>
+      {state.mode === "competition" && <button type="button" onClick={() => { const r = game.startHavelNextMatch(); notify(r.message); }}>Következő mérkőzés</button>}
+    </div>}
+    {state.phase === "challengeComplete" && <div className="havel-result-panel match challenge" data-testid="havel-challenge-result"><b>{state.challenge.playerWins >= 2 ? "Megnyerted a kártyaklub kihívását!" : state.challenge.havelWins >= 2 ? "Havel nyerte a kártyaklub kihívását." : "A három mérkőzéses kihívás lezárult."}</b><span>Te {state.challenge.playerWins} · Havel {state.challenge.havelWins} · döntetlen {state.challenge.draws}</span></div>}
+    <footer className="havel-cardgame-foot"><span>Nincs belépési díj, aranytét, gyémánttét, XP vagy pénznyeremény.</span>{state.phase !== "idle" && state.phase !== "playing" && <small>A lezárt eredmény a Világkrónikába és a naplóba kerül.</small>}</footer>
+  </section>;
+}
+
 function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof NPCS[number]; notify:(t:string)=>void }) {
   const functions = NPC_FUNCTIONS.filter(fn=>fn.npcId===npc.id);
   if (!functions.length) return null;
@@ -818,12 +888,13 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
   const miriCanRegisterEvidence = miriEvidenceItems.length > 0;
   const miriCanGiveFeedback = miriLeadRegistered && (veraSourceKnown || cadorSourceKnown) && !miriFeedbackMemory;
   const icon = fn.kind === "inn" ? "⌂" : fn.kind === "forge" ? "⚒" : fn.kind === "alchemy" ? "🧪" : ["trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket"].includes(fn.kind) ? "◫" : "✦";
-  const openLabel = fn.kind === "inn" ? "Megszállok / ennék" : fn.kind === "forge" ? "Műhely megnyitása" : fn.kind === "alchemy" ? "Alkímiai műhely" : ["trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket"].includes(fn.kind) ? "Pult megnyitása" : fn.actionLabel;
+  const openLabel = npc.id === "havel" ? "Kártyaasztal megnyitása" : fn.kind === "inn" ? "Megszállok / ennék" : fn.kind === "forge" ? "Műhely megnyitása" : fn.kind === "alchemy" ? "Alkímiai műhely" : ["trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket"].includes(fn.kind) ? "Pult megnyitása" : fn.actionLabel;
   return <section className="npc-unique-function-panel">
     <div className="npc-unique-function-head"><div><span>HELYI FUNKCIÓ</span><h3><b className="npc-function-icon">{icon}</b>{fn.title}</h3></div><small>{npc.role}</small></div>
     <p>{fn.description}</p>
     <button className="npc-function-open" onClick={()=>setOpen(v=>!v)}>{open?"Bezárom":"Megnyitom"} · {openLabel}</button>
     {open&&<div className="npc-function-workbench">
+      {npc.id === "havel" && fn.id === "fn-havel" && <HavelCardGamePanel game={game} notify={notify} />}
       {fn.kind==="forge"&&<>
         <div className="function-section-head"><div><span>MŰHELY</span><strong>Mit szeretnél készíteni?</strong></div><small>Válassz az ikonok közül.</small></div>
         <div className="function-item-grid">{forgeCraftables.map(item=><button type="button" key={item.id} className={`function-item-card ${forgeTarget===`craft:${item.id}`?"selected":""}`} onClick={()=>setForgeTarget(`craft:${item.id}`)}><span className="function-item-icon"><ItemArtwork itemId={item.id} fallback={item.icon} /></span><b>{item.name}</b><small>{item.rarity} · {item.slot}</small><em>{itemStatsText(item)}</em></button>)}</div>
@@ -905,7 +976,7 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
         {miriFeedbackMemory && <div className="inn-rest-note"><span>✦</span><div><b>{miriFeedbackMemory.tags.includes("source-protected") ? "A források kilétét megőrizted." : "A források kilétét felfedted."}</b><small>{miriFeedbackMemory.text}</small></div></div>}
         <div className="inn-rest-note"><span>◇</span><div><b>Általános pletyka és vásárolt információ</b><small>A 10/20/30 aranyas árak csak javaslatként szerepelnek a specifikációban. A jelenlegi mentésben nincs külön forrással megjelölt általános pletyka-adatkészlet, ezért nem számolunk fel díjat és nem jelenítünk meg kitalált hírt.</small><button className="outline-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id,"network:free-rumor");notify(r.message)}}>Ingyenes általános pletykát kérek</button></div></div>
       </>}
-      {!( ["forge","inn","alchemy","trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket","rumor"].includes(fn.kind))&&<div className={`special-function-card ${linkedQuest?"quest-linked-function":""}`}><div className="special-function-icon">{icon}</div><div><strong>{fn.title}</strong>{linkedQuest&&<span className="quest-function-badge">A fő történet ehhez a funkcióhoz kötődik</span>}<p>{fn.description}</p><small>Ez a funkció a karaktered kapcsolatára, státuszára és a világ állapotára is hathat.</small></div><button className="outline-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id);notify(r.message)}}>{fn.actionLabel}</button></div>}
+      {npc.id !== "havel" && !( ["forge","inn","alchemy","trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket","rumor"].includes(fn.kind))&&<div className={`special-function-card ${linkedQuest?"quest-linked-function":""}`}><div className="special-function-icon">{icon}</div><div><strong>{fn.title}</strong>{linkedQuest&&<span className="quest-function-badge">A fő történet ehhez a funkcióhoz kötődik</span>}<p>{fn.description}</p><small>Ez a funkció a karaktered kapcsolatára, státuszára és a világ állapotára is hathat.</small></div><button className="outline-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id);notify(r.message)}}>{fn.actionLabel}</button></div>}
     </div>}
   </section>;
 }
