@@ -35,6 +35,8 @@ jobs:
         run: node scripts/miri-smoke.cjs
       - name: Run Miri narrative/runtime test directly
         run: node scripts/miri-runtime-smoke.cjs
+      - name: Run Havel card game runtime tests
+        run: npm run test:havel
       - name: Run dedicated Miri test script
         run: npm run test:miri
       - name: Install Chromium E2E tooling
@@ -43,6 +45,8 @@ jobs:
           /tmp/miri-e2e/node_modules/.bin/playwright install --with-deps chromium
       - name: Run player-facing Miri Chromium E2E
         run: NODE_PATH=/tmp/miri-e2e/node_modules npm run test:miri:e2e
+      - name: Run player-facing Havel Chromium E2E
+        run: NODE_PATH=/tmp/miri-e2e/node_modules npm run test:havel:e2e
       - name: Run full test suite
         run: npm test
       - name: Run TypeScript validation
