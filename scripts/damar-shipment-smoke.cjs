@@ -14,7 +14,7 @@ assert.equal(s.createShipment("bad",[{id:"l",itemId:"missing",sourceLot:"lot",de
 const sameItemShipment=s.createShipment("multi-source",[{id:"source-a",itemId:"warehouseSeal",sourceLot:"lot-a",declaredQuantity:2},{id:"source-b",itemId:"warehouseSeal",sourceLot:"lot-b",declaredQuantity:3}],ids);assert.equal(sameItemShipment.manifestLines.length,2);assert.notEqual(sameItemShipment.manifestLines[0].sourceLot,sameItemShipment.manifestLines[1].sourceLot);
 const dup=run(r.state,"line-gate-001-02","reject",4,"reject");assert.equal(dup.duplicate,true);assert.equal(dup.changed,false);
 const collision=run(r.state,"line-gate-001-02","accept",4,"reject");assert.equal(collision.collision,true);
-const failed=run(base(),"line-gate-001-01","accept",99,"failed-preflight");assert.equal(failed.success,false);assert.equal(failed.state.transactions["failed-preflight"],undefined);assert.equal(failed.state,base());
+const failedBase=base(),failed=run(failedBase,"line-gate-001-01","accept",99,"failed-preflight");assert.equal(failed.success,false);assert.equal(failed.state.transactions["failed-preflight"],undefined);assert.equal(failed.state,failedBase);
 const round=s.normalizeShipmentState(JSON.parse(JSON.stringify(r.state)),ids);assert.equal(round.shipments["shipment-gate-001"].custodyEvents.length,r.state.shipments["shipment-gate-001"].custodyEvents.length);
 assert.deepEqual(s.normalizeShipmentState(undefined,ids),s.createEmptyShipmentState());
 let done=run(base(),"line-gate-001-01","accept",8,"a");done=run(done.state,"line-gate-001-02","reject",4,"b");done=run(done.state,"line-gate-001-03","accept",6,"c");assert.equal(done.state.shipments["shipment-gate-001"].status,"completed");
