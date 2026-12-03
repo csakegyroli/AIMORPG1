@@ -2,6 +2,7 @@
 "use strict";
 
 // Real Store callback tests for Velka; React hook primitives are deterministic
+// The fixture only seeds existing authored item IDs; it adds no Canon content.
 // test doubles, while useGameStore/useNpcFunction and the authored content are real.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
