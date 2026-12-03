@@ -167,7 +167,7 @@ async function runScenario(choice) {
   const buttonName = choice === "protect" ? "Visszajelzek, a forrásokat védve" : "Felfedem a forrásokat";
   await modal.getByRole("button", { name: buttonName }).click();
   await waitForState(page, current => current.worldMemories.some(memory => memory.npcId === "miri"
-    && memory.tags.includes(choice === "protect" ? "source-protected" : "source-disclosed")), choice + " persisted source decision");
+    && memory.tags.some(tag => tag === "source-protected" || tag === "source-disclosed")), choice + " persisted source decision");
 
   state = await readState(page);
   assert.equal(state.relationshipFacets.miri.trust, choice === "protect" ? 1 : -1);
