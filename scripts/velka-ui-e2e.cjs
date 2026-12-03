@@ -125,7 +125,7 @@ async function main() {
   await openVelka(page);
   const modal = page.locator(".npc-local-modal");
   const recipes = modal.locator(".function-item-grid .function-item-card:not(.compact)");
-  assert.equal(await recipes.count(), 3, "Velka must show exactly the three existing defensive recipes");
+  assert.equal(await recipes.count(), 10, "Velka must show all ten existing defensive recipes");
   for (const name of ["Bélelt bőrvért", "Tölgyfa pajzs", "Futár csizmája"]) {
     await recipes.filter({ hasText: name }).waitFor({ state: "visible" });
   }
