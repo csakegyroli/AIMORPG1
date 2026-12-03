@@ -49,13 +49,7 @@ const formalView = getRovanInvestigationView(selected.flags);
 assert.equal(formalView.caseState, "awaiting_sources");
 assert.equal(formalView.requirements.length, 1);
 assert.equal(formalView.requirements[0].id, "authenticated_document");
-assert.equal(formalView.evidenceReferenceState, "missing");
-assert.equal(formalView.requirements[0].state, "missing");
-assert.equal(formalView.requirements[0].referenceId, null);
-assert.equal(witnessView.requirements.every((requirement) => requirement.state === "missing"), true);
-assert.equal(witnessView.requirements.every((requirement) => requirement.referenceId === null), true);
-assert.equal(shipmentView.requirements.every((requirement) => requirement.state === "missing"), true);
-assert.equal(shipmentView.requirements.every((requirement) => requirement.referenceId === null), true);
+
 const witnessView = getRovanInvestigationView(switched.flags);
 assert.equal(witnessView.requirements.length, 2);
 assert.notEqual(witnessView.requirements[0].id, witnessView.requirements[1].id);
@@ -64,6 +58,13 @@ const shipmentView = getRovanInvestigationView(shipmentFlags);
 assert.equal(shipmentView.requirements.length, 3);
 assert.equal(shipmentView.requirements[0].source, "Kanonikus Shipment aggregate");
 assert.equal(shipmentView.canSubmitReport, false);
+assert.equal(formalView.evidenceReferenceState, "missing");
+assert.equal(formalView.requirements[0].state, "missing");
+assert.equal(formalView.requirements[0].referenceId, null);
+assert.equal(witnessView.requirements.every((requirement) => requirement.state === "missing"), true);
+assert.equal(witnessView.requirements.every((requirement) => requirement.referenceId === null), true);
+assert.equal(shipmentView.requirements.every((requirement) => requirement.state === "missing"), true);
+assert.equal(shipmentView.requirements.every((requirement) => requirement.referenceId === null), true);
 
 
 const closedView = getRovanInvestigationView({ [ROVAN_CASE_FLAG_KEYS.status]: "closed", [ROVAN_CASE_FLAG_KEYS.approach]: "formal_documents" });
