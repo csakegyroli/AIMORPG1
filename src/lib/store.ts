@@ -10,6 +10,7 @@ import { isMarketEligible, isSellable, itemAvailableInRegion, itemLegalStatus, i
 import type { AvatarId, EquipmentSlot, GmMessage, InventoryItem, ItemId, JournalEntry, NpcId, QuestChoice, QuestDefinition, QuestId, QuestStatus, RegionId, ReputationBreakdown, Stats, TemporaryItemBuff, TemporaryStatBuff, StatId } from "./types";
 import { addMemory, applyFacetDelta, createFacetDelta, createInitialNpcRuntime, createInitialPlayerIdentity, createInitialRelationshipFacets, identityDeltaForChoice, mergeIdentity, relationshipAggregate, stateForRelationship, npcIsPresent as npcRuntimePresent, type NpcRuntimeMap, type PlayerIdentityState, type RelationshipFacetMap, type WorldMemory } from "./simulation";
 import { deriveRegionAccess } from "./campaign";
+import { applyShipmentLineAction, createEmptyShipmentState, createInitialShipmentState, createShipment, normalizeShipmentState, type ShipmentAction, type ShipmentBucket } from "./shipmentService";
 import { eyeIdentityObservation, eyeQuestObservation, eyeRelationshipObservation, eyeTravelObservation } from "./eye";
 import { createInitialNarrativeState, recordDynamicEvent, sanitizeNarrativeState, syncNarrativeDirector, buildNarrativeContext, tickNarrativeRuntime, buildDialogueContext, getAvailableDialogueTopics, markDialogueTopicSeen, activateSideQuest, resolveSideQuestRuntime, evaluateSideQuestChoice, type NarrativeState } from "./narrative";
 
@@ -49,7 +50,7 @@ function addActivityMemory(state: GameData, title: string, text: string, tag: st
 function freshState() {
   const equipment = { weapon: makeInventoryItem("militiaBlade"), shield: null, armor: makeInventoryItem("paddedArmor"), accessory: null, boots: makeInventoryItem("travelerBoots") } as Record<EquipmentSlot, InventoryItem | null>;
   return {
-    initialized: true, saveVersion: 6, name: "Kalandor", avatarId: "vagabond" as AvatarId, level: 12, xp: 280, gold: 12540, diamonds: 87, developmentPoints: 6,
+    initialized: true, saveVersion: 7, shipments: createInitialShipmentState(ITEMS.map(item => item.id)), name: "Kalandor", avatarId: "vagabond" as AvatarId, level: 12, xp: 280, gold: 12540, diamonds: 87, developmentPoints: 6,
     currentRegion: "outskirts" as RegionId, mainQuestFollowing: false, followedChapter: null as number | null, trackedQuestId: null as QuestId | null, trackedSideQuestId: null as string | null, baseStats: { ...INITIAL_STATS },
     identity: createInitialPlayerIdentity(),
     narrativeState: createInitialNarrativeState(),
@@ -71,6 +72,7 @@ function freshState() {
 export type GameData = ReturnType<typeof freshState>;
 export type GameState = GameData & {
   consumeItem: (instanceId: string) => { success: boolean; message: string }; rest: () => { success: boolean; message: string }; takeDamage: (amount: number, reason?: string) => { success: boolean; message: string }; useNpcFunction: (npcId: NpcId, functionId: string, targetId?: string) => { success: boolean; message: string };
+  processShipmentLine: (shipmentId: string, lineId: string, action: ShipmentAction, quantity: number, transactionId: string, bucket?: ShipmentBucket) => { success: boolean; message: string }; createDamarShipment: () => { success: boolean; message: string };
   setName: (name: string) => void; setAvatar: (avatarId: AvatarId) => void; improveStat: (stat: keyof Stats) => void; travel: (region: RegionId) => void;
   startQuest: (questId: QuestId) => void; setMainQuestFollowing: (following: boolean) => void; followQuestChapter: (chapter: number | null) => void; trackQuest: (questId: QuestId | null) => void; trackSideQuest: (sideQuestId: string | null) => void; resolveQuest: (questId: QuestId, choice: QuestChoice) => { success: boolean; message: string };
   equip: (instanceId: string, slot: EquipmentSlot) => void; unequip: (slot: EquipmentSlot) => void;
@@ -240,7 +242,8 @@ function loadInitial(): GameData {
 
     return {
       ...base,
-      saveVersion: 3,
+      saveVersion: 7,
+      shipments: parsed.saveVersion === 6 || typeof parsed.saveVersion !== "number" || parsed.saveVersion < 7 ? createEmptyShipmentState() : normalizeShipmentState(parsed.shipments, ITEMS.map(item => item.id)),
       name,
       avatarId,
       level: Math.round(clamp(parsed.level, 1, 100, base.level)),
@@ -350,6 +353,39 @@ export function useGameStore(): GameState {
     return () => window.clearInterval(timer);
   }, [hydrated]);
 
+  const processShipmentLine = useCallback((shipmentId: string, lineId: string, action: ShipmentAction, quantity: number, transactionId: string, bucket: ShipmentBucket = "remaining") => {
+    let result = { success: false, message: "A raktári művelet nem hajtható végre." };
+    setData(s => {
+      const npc = NPCS.find(n => n.id === "damar");
+      const fn = NPC_FUNCTIONS.find(x => x.id === "fn-damar" && x.npcId === "damar");
+      if (!npc || !fn || fn.kind !== "warehouse" || s.currentRegion !== npc.region || !npcRuntimePresent(npc, getWorldTime().hour, s.npcStates[npc.id])) {
+        result = { success: false, message: "Damar raktára jelenleg nem érhető el." }; return s;
+      }
+      const applied = applyShipmentLineAction(s.shipments, { shipmentId, lineId, action, quantity, transactionId, bucket, actor: "damar" }, ITEMS.map(item => item.id), Date.now());
+      result = { success: applied.success, message: applied.message };
+      return applied.changed ? { ...s, saveVersion: 7, shipments: applied.state } : s;
+    });
+    return result;
+  }, []);
+  const createDamarShipment = useCallback(() => {
+    let result = { success: false, message: "Nem sikerült új szállítmányt létrehozni." };
+    setData(s => {
+      const npc = NPCS.find(n => n.id === "damar");
+      if (!npc || s.currentRegion !== npc.region || !npcRuntimePresent(npc, getWorldTime().hour, s.npcStates[npc.id])) {
+        result = { success: false, message: "Damar raktára jelenleg nem érhető el." }; return s;
+      }
+      const id = `shipment-gate-${Date.now()}`;
+      const shipment = createShipment(id, [
+        { id: `${id}-line-01`, itemId: "warehouseSeal", sourceLot: `${id}-lot-a`, declaredQuantity: 8 },
+        { id: `${id}-line-02`, itemId: "sealedLedger", sourceLot: `${id}-lot-b`, declaredQuantity: 4 },
+        { id: `${id}-line-03`, itemId: "merchantInk", sourceLot: `${id}-lot-c`, declaredQuantity: 6 }
+      ], ITEMS.map(item => item.id), Date.now());
+      if (!shipment || s.shipments.shipments[id]) { result = { success: false, message: "Érvénytelen vagy már létező szállítmányazonosító." }; return s; }
+      result = { success: true, message: `Létrejött a(z) ${id} átvételi szállítmány.` };
+      return { ...s, saveVersion: 7, shipments: { ...s.shipments, shipments: { ...s.shipments.shipments, [id]: shipment } } };
+    });
+    return result;
+  }, []);
   const setName = useCallback((name: string) => update((s) => ({ ...s, name: name.trim().slice(0, 22) || "Kalandor" })), [update]);
   const setAvatar = useCallback((avatarId: AvatarId) => update((s) => {
     if (avatarId !== "vagabond" && avatarId !== "ranger") return s;
@@ -760,6 +796,6 @@ export function useGameStore(): GameState {
   const speakNpc = useCallback((npcId: NpcId, topicId?: string) => { let result={success:false,message:"Most nincs új beszélgetési téma."}; update(s=>{const npc=NPCS.find(n=>n.id===npcId); if(!npc||s.currentRegion!==npc.region||!npcRuntimePresent(npc,getWorldTime().hour,s.npcStates[npc.id])) {result={success:false,message:"Az NPC jelenleg nem elérhető."}; return s;} const context=buildNarrativeContext({region:s.currentRegion,playerIdentity:s.identity,relationshipFacets:s.relationshipFacets,memories:s.worldMemories,npcStates:s.npcStates,questStatus:s.questStatus,activeQuestId:s.trackedQuestId,worldHour:getWorldTime().hour,eyeSignals:s.gmMessages.slice(0,6).map(m=>({title:m.title,body:m.body,tone:m.tone}))}); const topics=getAvailableDialogueTopics(context,npcId,Date.now()); const topic=topics.find(t=>t.id===topicId)||topics[0]; if(!topic) return s; const ns=markDialogueTopicSeen(s.narrativeState,npcId,topic.id,Date.now()); const delta=topic.kind==="secret"?{trust:3,respect:2,affection:2,suspicion:-2}:{trust:1,respect:1,affection:1,suspicion:0}; const facets={...s.relationshipFacets,[npcId]:applyFacetDelta(s.relationshipFacets[npcId],delta)}; const memory=addMemory({kind:"npc",title:"Beszélgetés",text:`${npc.name}: ${topic.label}.`,npcId,region:npc.region,district:npc.district,tags:["dialogue",topic.kind],importance:topic.kind==="secret"?3:1,at:stamp()}); result={success:true,message:topic.reason}; return {...s,narrativeState:ns,relationshipFacets:facets,relationships:{...s.relationships,[npcId]:relationshipAggregate(facets[npcId])},worldMemories:[memory,...s.worldMemories].slice(0,160),journal:[entry("world",`${npc.name} mesélt`,topic.reason),...s.journal].slice(0,80),gmMessages:[gm("A Szem figyel",`${npc.name} most megosztott veled valamit: ${topic.label}.`,"personal"),...s.gmMessages].slice(0,20)};}); return result;},[update]);
   const markMessagesSeen = useCallback(() => update(s => ({ ...s, gmMessages: s.gmMessages.map(m => ({ ...m, seen: true })) })), [update]);
   const reset = useCallback(()=>setData(freshState()),[]);
-  return { ...data, consumeItem, rest, takeDamage, useNpcFunction, setName, setAvatar, improveStat, travel, startQuest, setMainQuestFollowing, followQuestChapter, trackQuest, resolveQuest, equip, unequip, buy, buyListing, sell, interactNpc, acceptSideQuest, declineSideQuest, resolveSideQuest, speakNpc, markMessagesSeen, reset, trackSideQuest };
+  return { ...data, consumeItem, rest, takeDamage, useNpcFunction, processShipmentLine, createDamarShipment, setName, setAvatar, improveStat, travel, startQuest, setMainQuestFollowing, followQuestChapter, trackQuest, resolveQuest, equip, unequip, buy, buyListing, sell, interactNpc, acceptSideQuest, declineSideQuest, resolveSideQuest, speakNpc, markMessagesSeen, reset, trackSideQuest };
 }
 export const getReputation = (state: Pick<GameState,"reputationParts">) => reputationScore(state.reputationParts);
