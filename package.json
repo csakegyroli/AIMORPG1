@@ -10,7 +10,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "tsc --noEmit",
-    "test": "node scripts/damar-shipment-smoke.cjs && node scripts/smoke-test.cjs && node scripts/security-smoke.cjs && node scripts/rovan-smoke.cjs && node scripts/visual-assets-smoke.cjs && node scripts/visual-ui-smoke.cjs"
+    "test": "node scripts/damar-shipment-smoke.cjs && node scripts/smoke-test.cjs && node scripts/security-smoke.cjs && node scripts/rovan-smoke.cjs && node scripts/lena-document-runtime.cjs && node scripts/lena-document-ui-e2e.cjs && node scripts/visual-assets-smoke.cjs && node scripts/visual-ui-smoke.cjs"
   },
   "dependencies": {
     "next": "^16.3.0",
