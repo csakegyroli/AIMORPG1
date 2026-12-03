@@ -184,6 +184,7 @@ try {
   assert.match(narrative, /garran:master-mark/);
 
   process.stdout.write("Borin transaction replay/collision/retry checks: PASS\n");
+  process.stdout.write("Actual authored Borin catalogue: " + borinCatalog.length + " recipes across five slots; actual recipe inputs and dismantle yields: PASS\n");
   process.stdout.write("Shared craft recipe quantities for all five equipment slots: PASS\n");
   process.stdout.write("Shared dismantle yields for all five equipment slots: PASS\n");
   process.stdout.write("Quest-bound protection and store validation guards: PASS (source assertions)\n");
