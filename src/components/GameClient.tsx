@@ -776,6 +776,48 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
   const materialCounts = new Map<string,number>(); game.inventory.forEach(inv=>materialCounts.set(inv.itemId,(materialCounts.get(inv.itemId)??0)+1));
   const linkedQuest = QUESTS.find(q => q.giver === npc.id && q.audit?.functionHooks.some(h => h.npcId === npc.id && h.functionId === fn.id));
   const miriIntroductionKnown = npc.id === "miri" && game.worldMemories.some(memory => memory.npcId === "miri" && memory.tags.includes("miri-lead:network-introduction"));
+  const miriLeadRegistered = npc.id === "miri" && game.worldMemories.some(memory => memory.npcId === "miri" && memory.tags.includes("miri-lead:black-coin-pattern"));
+  const miriFeedbackMemory = npc.id === "miri" ? game.worldMemories.find(memory => memory.npcId === "miri" && memory.tags.includes("miri-lead:source-feedback")) : undefined;
+  const miriEvidenceItems = game.inventory.filter(item => ["blackCoin", "blackCoinLedgerFragment", "blackArchiveIndex"].includes(item.itemId));
+  const miriNetworkContext = buildNarrativeContext({
+    region: game.currentRegion,
+    playerIdentity: game.identity,
+    relationshipFacets: game.relationshipFacets,
+    memories: game.worldMemories,
+    npcStates: game.npcStates,
+    questStatus: game.questStatus,
+    activeQuestId: game.trackedQuestId,
+    worldHour: getWorldTime().hour,
+    eyeSignals: game.gmMessages.slice(0,6).map(message => ({ title: message.title, body: message.body, tone: message.tone })),
+  });
+  const miriSources = [
+    { id: "vera", purpose: "Pénzvizsgálat · személyes észlelés", link: "A fekete szegélyű érme ismételt felbukkanásáról szóló beszámoló." },
+    { id: "cador", purpose: "Könyvelés · régi főkönyvi minta", link: "Egy korábbi könyvben talált, azonos mintázat." },
+    { id: "rovan", purpose: "Őrségi ügy · eltűnt bizonyítékláda", link: "Külön hivatalos szál; önmagában nem igazolja az érme eredetét." },
+  ] as const;
+  const miriSourceStates = miriSources.map(source => {
+    const sourceNpc = NPCS.find(record => record.id === source.id);
+    const topicId = `${source.id}:secret`;
+    const session = game.narrativeState.runtime.dialogue.sessions[source.id];
+    const known = Boolean(session?.topicsSeen.includes(topicId));
+    const available = getAvailableDialogueTopics(miriNetworkContext, source.id, Date.now()).some(topic => topic.id === topicId);
+    const cooldownUntil = game.narrativeState.runtime.dialogue.topicCooldownUntil[topicId] ?? 0;
+    return {
+      ...source,
+      npc: sourceNpc,
+      known,
+      available,
+      present: Boolean(sourceNpc && npcIsPresent(sourceNpc, getWorldTime().hour, game.npcStates[source.id])),
+      cooldownUntil,
+      fact: known ? NPC_STORIES[source.id]?.secret ?? "" : "",
+    };
+  });
+  const veraSourceKnown = miriSourceStates.some(source => source.id === "vera" && source.known);
+  const cadorSourceKnown = miriSourceStates.some(source => source.id === "cador" && source.known);
+  const miriLeadQuality = Number(veraSourceKnown) + Number(cadorSourceKnown);
+  const miriLeadQualityLabel = ["Pletyka · ellenőrizetlen", "Megerősített", "Ellenőrzött"][miriLeadQuality];
+  const miriCanRegisterEvidence = miriEvidenceItems.length > 0;
+  const miriCanGiveFeedback = miriLeadRegistered && (veraSourceKnown || cadorSourceKnown) && !miriFeedbackMemory;
   const icon = fn.kind === "inn" ? "⌂" : fn.kind === "forge" ? "⚒" : fn.kind === "alchemy" ? "🧪" : ["trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket"].includes(fn.kind) ? "◫" : "✦";
   const openLabel = fn.kind === "inn" ? "Megszállok / ennék" : fn.kind === "forge" ? "Műhely megnyitása" : fn.kind === "alchemy" ? "Alkímiai műhely" : ["trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket"].includes(fn.kind) ? "Pult megnyitása" : fn.actionLabel;
   return <section className="npc-unique-function-panel">
@@ -812,13 +854,57 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
         {activeFood&&<div className="function-item-detail food-detail"><div className="function-item-icon big"><ItemArtwork itemId={activeFood.id} fallback={activeFood.icon} /></div><div><span>ÉTEL · {activeFood.rarity}</span><h4>{activeFood.name}</h4><p>{activeFood.description}</p><small>{activeFood.effects?.healPercent?`+${activeFood.effects.healPercent}% maximális életerő`:activeFood.effects?.heal?`+${activeFood.effects.heal} életerő`:"Étkezési tárgy"}</small></div><button className="gold-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id,`buy:${activeFood.id}`);notify(r.message)}}>Megveszem · {activeFood.basePrice} arany</button></div>}
         <div className="inn-rest-note"><span>🍲</span><div><b>Az étel külön, fogyasztható tárgyként működik.</b><small>A fogadó az alvás idejét és a szállást kezeli; az ételt a készletből vagy a kereskedőktől választod.</small></div></div>
       </>}
-      {fn.kind === "rumor" && <div className="special-function-card">
-        <div className="special-function-icon">✦</div>
-        <div><strong>Miri hálózatának bemutatása</strong><p>{fn.description}</p>
-          <small>{miriIntroductionKnown ? "Ezt a bemutatkozást már rögzítetted a Világkrónikában. Ismétléskor nem kapsz új jutalmat." : "Az első beszélgetés a meglévő naplóban rögzíti Miri hálózatának bemutatását."}</small>
+      {fn.kind === "rumor" && <>
+        <div className="special-function-card">
+          <div className="special-function-icon">✦</div>
+          <div><strong>Miri hálózatának bemutatása</strong><p>{fn.description}</p>
+            <small>{miriIntroductionKnown ? "A hálózat bemutatása már a Világkrónikában van. Ismétléskor nem jár új jutalom." : "Ez a bemutatkozás egyszer rögzíthető a meglévő Világkrónikában."}</small>
+          </div>
+          <button className="outline-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id);notify(r.message)}}>{miriIntroductionKnown ? "Ismert bejegyzés felidézése" : "Megismerem a hálózatát"}</button>
         </div>
-        <button className="outline-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id);notify(r.message)}}>{miriIntroductionKnown ? "Ismert bejegyzés felidézése" : "Megismerem a hálózatát"}</button>
-      </div>}
+
+        <div className="function-section-head"><div><span>INFORMÁCIÓS JEGYZÉK</span><strong>Bizonyítékból kiinduló nyom</strong></div><small>Nem hoz létre új tárgyat vagy küldetést.</small></div>
+        {miriLeadRegistered ? <div className="function-item-detail">
+          <div className="function-item-icon big">◈</div>
+          <div><span>LEAD ID · MIRI-BLACK-COIN-PATTERN</span><h4>Fekete szegélyű jel</h4>
+            <p>A nálad lévő, már létező bizonyíték felkerült Miri hálózati jegyzékébe.</p>
+            <small>Forrásminőség: {miriLeadQuality}/2 · {miriLeadQualityLabel}</small>
+          </div>
+        </div> : <div className="function-item-detail">
+          <div className="function-item-icon big">◈</div>
+          <div><span>ÚJ NYOM FELVÉTELE</span><h4>Fekete szegélyű jel</h4>
+            <p>Miri csak a játékos ténylegesen birtokolt, már létező bizonyítékát tudja felvenni. A tárgy eredete a felvételtől még nem válik igazolttá.</p>
+            <small>Nálad lévő kapcsolódó bizonyíték: {miriEvidenceItems.length ? miriEvidenceItems.map(item => getItem(item.itemId).name).join(" · ") : "nincs"}</small>
+          </div>
+          <button className="gold-button" disabled={!miriCanRegisterEvidence} onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id,"register:black-coin-pattern");notify(r.message)}}>Felveszem a nyomot</button>
+        </div>}
+
+        <div className="function-section-head"><div><span>FÜGGETLEN FORRÁSOK</span><strong>Keresztellenőrzés</strong></div><small>A 0–2 szint nyomminőség, nem általános NPC-pontszám.</small></div>
+        <div className="function-item-grid">{miriSourceStates.map(source=><article className="function-item-card" key={source.id}>
+          <span className="function-item-icon">{source.id === "vera" ? "◉" : source.id === "cador" ? "▤" : "⬢"}</span>
+          <b>{source.npc?.name ?? source.id}</b>
+          <small>{source.npc?.role} · {source.npc?.location}</small>
+          <em>{source.purpose}</em>
+          <p>{source.link}</p>
+          {source.known ? <>
+            <strong>{source.id === "rovan" ? "Különálló őrségi szál" : "Forrásfeltárás rögzítve"}</strong>
+            <small>{source.fact}</small>
+          </> : source.available && source.present && source.cooldownUntil <= Date.now() ? <button className="outline-button" disabled={!miriLeadRegistered && source.id !== "rovan"} onClick={()=>{const r=game.speakNpc(source.id, `${source.id}:secret`);notify(r.message)}}>{source.id === "rovan" ? "Megnézem az őrségi szálat" : "Kikérdezem a forrást"}</button>
+          : <small>{source.cooldownUntil > Date.now() ? "A beszélgetési téma még nem hűlt vissza." : !source.present ? "A forrás jelenleg nincs elérhető közelségben." : "A bizalmas téma még nem nyílt meg. A meglévő párbeszédrendszer bizalmi feltétele szükséges."}</small>}
+        </article>)}</div>
+        <div className="function-item-detail">
+          <div><span>NYOMMINŐSÉG</span><h4>{miriLeadRegistered ? miriLeadQualityLabel : "Nincs még felvett nyom"}</h4>
+            <p>{!miriLeadRegistered ? "Előbb egy valódi bizonyítékot kell felvenned a jegyzékbe." : miriLeadQuality === 0 ? "A tárgy létezik, de a források még nem erősítették meg a jel ismétlődését." : miriLeadQuality === 1 ? "Egy független személyes forrás alátámasztja a mintát. A második beszámoló még hiányzik." : "Vera személyes észlelése és Cador könyvelési emléke egymástól függetlenül ugyanarra a mintára mutat. A nyom ellenőrzötté vált."}</p>
+            <small>Vera: {veraSourceKnown ? "feltárt személyes forrás" : "még nem feltárt"} · Cador: {cadorSourceKnown ? "feltárt könyvelési forrás" : "még nem feltárt"} · Rovan: külön őrségi szál, nem megerősítő forrás.</small>
+          </div>
+        </div>
+        {miriCanGiveFeedback && <div className="function-action-row">
+          <button className="outline-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id,"feedback:protect");notify(r.message)}}>Visszajelzek, a forrásokat védve</button>
+          <button className="outline-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id,"feedback:disclose");notify(r.message)}}>Felfedem a forrásokat</button>
+        </div>}
+        {miriFeedbackMemory && <div className="inn-rest-note"><span>✦</span><div><b>{miriFeedbackMemory.tags.includes("source-protected") ? "A források kilétét megőrizted." : "A források kilétét felfedted."}</b><small>{miriFeedbackMemory.text}</small></div></div>}
+        <div className="inn-rest-note"><span>◇</span><div><b>Általános pletyka és vásárolt információ</b><small>A 10/20/30 aranyas árak csak javaslatként szerepelnek a specifikációban. A jelenlegi mentésben nincs külön forrással megjelölt általános pletyka-adatkészlet, ezért nem számolunk fel díjat és nem jelenítünk meg kitalált hírt.</small><button className="outline-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id,"network:free-rumor");notify(r.message)}}>Ingyenes általános pletykát kérek</button></div></div>
+      </>}
       {!( ["forge","inn","alchemy","trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket","rumor"].includes(fn.kind))&&<div className={`special-function-card ${linkedQuest?"quest-linked-function":""}`}><div className="special-function-icon">{icon}</div><div><strong>{fn.title}</strong>{linkedQuest&&<span className="quest-function-badge">A fő történet ehhez a funkcióhoz kötődik</span>}<p>{fn.description}</p><small>Ez a funkció a karaktered kapcsolatára, státuszára és a világ állapotára is hathat.</small></div><button className="outline-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id);notify(r.message)}}>{fn.actionLabel}</button></div>}
     </div>}
   </section>;
