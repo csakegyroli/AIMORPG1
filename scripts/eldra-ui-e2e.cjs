@@ -83,7 +83,7 @@ async function closeEldra(page) {
 }
 
 async function main() {
-  server = spawn("npm", ["run", "dev", "--", "--hostname", "127.0.0.1", "--port", String(port)], {
+  server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "--hostname", "127.0.0.1", "--port", String(port)], {
     cwd: root,
     env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" },
     stdio: ["ignore", "pipe", "pipe"],
@@ -229,13 +229,19 @@ async function main() {
 
   await context.close();
   await browser.close();
+  const serverClosed = new Promise(resolve => server.once("close", resolve));
   server.kill("SIGTERM");
+  await serverClosed;
 }
 
 main().catch(async error => {
   console.error("Eldra player-facing Chromium E2E: FAIL");
   console.error(error && error.stack ? error.stack : error);
   if (browser) await browser.close().catch(() => {});
-  if (server) server.kill("SIGTERM");
+  if (server) {
+    server.kill("SIGTERM");
+    server.stdout?.destroy();
+    server.stderr?.destroy();
+  }
   process.exitCode = 1;
 });
