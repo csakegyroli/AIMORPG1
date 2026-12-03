@@ -222,7 +222,7 @@ export const SIVEN_EXPEDITION_ROUTES: readonly SivenExpeditionRouteDefinition[] 
     summary: "Rövidebb, jobban belátható út. A kőillesztések és a régi felületek olvasása kerül előtérbe.",
     riskLabel: "Alacsony",
     riskModifier: 0,
-    rewardCeiling: 42,
+    rewardCeiling: 34,
     obstacles: [
       { id: "gate-seam", title: "A fal illesztése", description: "A kövek között keskeny rés fut. El kell döntened, erővel bontod meg, vagy előbb megérted a szerkezetet.", choices: [
         { id: "read-seam", label: "Megvizsgálom az illesztést", description: "Észlelés és megfigyelés; kisebb kockázat.", stat: "perception", difficulty: 6, risk: "low" },
@@ -243,7 +243,7 @@ export const SIVEN_EXPEDITION_ROUTES: readonly SivenExpeditionRouteDefinition[] 
     summary: "Hosszabb út a fal mentén. Több terepakadály vár, de több lehetőség nyílik a nyomok összevetésére.",
     riskLabel: "Közepes",
     riskModifier: 1,
-    rewardCeiling: 58,
+    rewardCeiling: 35,
     obstacles: [
       { id: "wall-fall", title: "Laza kőréteg", description: "A fal tövében a kövek nem állnak biztosan. A mozdulatod dönti el, mennyi törmeléket indítasz meg.", choices: [
         { id: "test-stone", label: "Próbát teszek a kövön", description: "Erő és kontroll; közepes kockázat.", stat: "strength", difficulty: 8, risk: "medium" },
@@ -269,7 +269,7 @@ export const SIVEN_EXPEDITION_ROUTES: readonly SivenExpeditionRouteDefinition[] 
     summary: "A legbizonytalanabb út. A hangok és a felszín jelei vezetnek; a visszafordulás végig nyitva marad.",
     riskLabel: "Magas",
     riskModifier: 2,
-    rewardCeiling: 72,
+    rewardCeiling: 35,
     obstacles: [
       { id: "well-rim", title: "A kút pereme", description: "A perem kövei kopottak. Előbb a biztonságos támaszt kell megtalálnod.", choices: [
         { id: "secure-rim", label: "Biztos támaszt keresek", description: "Túlélés és óvatosság.", stat: "survival", difficulty: 8, risk: "low" },
