@@ -8,7 +8,7 @@ const { chromium } = require("playwright");
 
 const root = process.cwd();
 const port = Number(process.env.BORIN_E2E_PORT || 3211);
-const baseUrl = \`http://127.0.0.1:\${port}\`;
+const baseUrl = `http://127.0.0.1:${port}`;
 const SAVE_KEY = "aimorpg-final-demo-v1-29";
 let server;
 let browser;
@@ -83,7 +83,7 @@ async function main() {
   const inventory = [];
   let nextId = 0;
   const add = (itemId, count) => {
-    for (let i = 0; i < count; i++) inventory.push({ itemId, instanceId: \`borin-browser-\${itemId}-\${nextId++}\` });
+    for (let i = 0; i < count; i++) inventory.push({ itemId, instanceId: `borin-browser-${itemId}-${nextId++}` });
   };
   for (const id of [
     "workshopIron", "tannersWax", "memoryMoss", "blackArchiveWax",
