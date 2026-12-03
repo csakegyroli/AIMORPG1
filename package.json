@@ -12,7 +12,7 @@
     "lint": "tsc --noEmit",
     "test": "node scripts/damar-shipment-smoke.cjs && node scripts/smoke-test.cjs && node scripts/security-smoke.cjs && node scripts/visual-assets-smoke.cjs && node scripts/visual-ui-smoke.cjs",
     "e2e:install": "npm install --no-save --package-lock=false @playwright/test@1.58.2",
-    "e2e": "playwright test --config=playwright.damar.config.ts"
+    "e2e": "playwright test --config=playwright.damar.config.cjs"
   },
   "dependencies": {
     "next": "^16.3.0",
