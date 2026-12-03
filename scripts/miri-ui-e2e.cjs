@@ -117,7 +117,7 @@ async function openMiriNetwork(page, expectedQuality) {
   }
   await modal.getByText(new RegExp("Forrásminőség: " + expectedQuality + "/2")).waitFor({ state: "visible" });
   await modal.getByText("Vera Noll", { exact: false }).waitFor({ state: "visible" });
-  await modal.getByText("Cador", { exact: false }).waitFor({ state: "visible" });
+  await modal.getByText("Cador", { exact: true }).waitFor({ state: "visible" });
   if (expectedQuality >= 1) assert.match(await modal.innerText(), /Vera: feltárt személyes forrás/);
   if (expectedQuality >= 2) assert.match(await modal.innerText(), /Cador: feltárt könyvelési forrás/);
   return modal;
