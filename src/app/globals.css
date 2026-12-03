@@ -1698,3 +1698,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .shipment-event-list article span{color:#e8e1d6;font-size:.86rem}
 .shipment-event-list article small{color:#9e9a91;overflow-wrap:anywhere}
 @media(max-width:640px){.shipment-action-controls{align-items:stretch;flex-direction:column}.shipment-action-controls label{width:100%}.shipment-action-controls button{width:100%}}
+
+.shipment-action-preview{align-self:center;max-width:260px;color:#c9b48f;font-size:.78rem;line-height:1.45}
+@media(max-width:640px){.shipment-action-preview{max-width:none}}
