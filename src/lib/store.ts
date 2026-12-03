@@ -12,6 +12,7 @@ import { addMemory, applyFacetDelta, createFacetDelta, createInitialNpcRuntime, 
 import { deriveRegionAccess } from "./campaign";
 import { eyeIdentityObservation, eyeQuestObservation, eyeRelationshipObservation, eyeTravelObservation } from "./eye";
 import { createInitialNarrativeState, recordDynamicEvent, sanitizeNarrativeState, syncNarrativeDirector, buildNarrativeContext, tickNarrativeRuntime, buildDialogueContext, getAvailableDialogueTopics, markDialogueTopicSeen, activateSideQuest, resolveSideQuestRuntime, evaluateSideQuestChoice, type NarrativeState } from "./narrative";
+import { createNpcTransactionGuard } from "./npcTransaction";
 
 const SAVE_KEY = "aimorpg-final-demo-v1-29";
 const LEGACY_SAVE_KEYS: string[] = ["aimorpg-final-demo-v1-28","aimorpg-final-demo-v1-25-2","aimorpg-final-demo-v1-26","aimorpg-final-demo-v1-27"];
@@ -70,7 +71,7 @@ function freshState() {
 
 export type GameData = ReturnType<typeof freshState>;
 export type GameState = GameData & {
-  consumeItem: (instanceId: string) => { success: boolean; message: string }; rest: () => { success: boolean; message: string }; takeDamage: (amount: number, reason?: string) => { success: boolean; message: string }; useNpcFunction: (npcId: NpcId, functionId: string, targetId?: string) => { success: boolean; message: string };
+  consumeItem: (instanceId: string) => { success: boolean; message: string }; rest: () => { success: boolean; message: string }; takeDamage: (amount: number, reason?: string) => { success: boolean; message: string }; useNpcFunction: (npcId: NpcId, functionId: string, targetId?: string, actionId?: string) => { success: boolean; message: string };
   setName: (name: string) => void; setAvatar: (avatarId: AvatarId) => void; improveStat: (stat: keyof Stats) => void; travel: (region: RegionId) => void;
   startQuest: (questId: QuestId) => void; setMainQuestFollowing: (following: boolean) => void; followQuestChapter: (chapter: number | null) => void; trackQuest: (questId: QuestId | null) => void; trackSideQuest: (sideQuestId: string | null) => void; resolveQuest: (questId: QuestId, choice: QuestChoice) => { success: boolean; message: string };
   equip: (instanceId: string, slot: EquipmentSlot) => void; unequip: (slot: EquipmentSlot) => void;
@@ -305,7 +306,8 @@ function getEffectiveStatsWithBuffs(state: GameData) {
 export function useGameStore(): GameState {
   const [data, setData] = useState<GameData>(freshState);
   const [hydrated, setHydrated] = useState(false);
-  const zoraPurchaseCooldown = useRef<Record<string, number>>({});
+  const zoraTransactionGuard = useRef<ReturnType<typeof createNpcTransactionGuard> | null>(null);
+  if (!zoraTransactionGuard.current) zoraTransactionGuard.current = createNpcTransactionGuard(128);
   useEffect(() => { setData(loadInitial()); setHydrated(true); }, []);
   const update = useCallback((fn: (state: GameData) => GameData) => setData((s) => { const next=fn(s); return { ...next, regionAccess: deriveRegionAccess(next) }; }), []);
   useEffect(() => { if (!hydrated) return; try { window.localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch { /* storage unavailable */ } }, [data, hydrated]);
@@ -566,13 +568,67 @@ export function useGameStore(): GameState {
   }, [data]);
   const buyListing = useCallback((itemId: ItemId, goldPrice: number, diamondPrice = 0) => { let result={success:false,message:"Nincs elég fizetőeszközöd."}; setData(s=>{ if(!Number.isInteger(goldPrice) || goldPrice<1 || goldPrice>1000000 || !Number.isInteger(diamondPrice) || diamondPrice<0 || diamondPrice>100){result={success:false,message:"Érvénytelen piactéri ajánlat."};return s;} if(s.inventory.length>=80){result={success:false,message:"A táskád megtelt (80/80)."};return s;} if(s.gold<goldPrice || s.diamonds<diamondPrice){ result={success:false,message: diamondPrice ? `Ehhez ${goldPrice} arany és ${diamondPrice} 💎 szükséges.` : "Nincs elég aranyad."}; return s; } const item=getItem(itemId); if(!isMarketEligible(item)){result={success:false,message:"Ez a tárgy nem kerülhet játékospiaci forgalomba."}; return s;} result={success:true,message:`Megvetted ${item.name} tárgyat a játékospiacon.`}; return {...s,gold:s.gold-goldPrice,diamonds:s.diamonds-diamondPrice,inventory:[...s.inventory,makeInventoryItem(itemId)],reputationParts:{...s.reputationParts,economic:s.reputationParts.economic+1},journal:[entry("market","Játékospiaci vásárlás",`${item.name} — ${goldPrice} arany${diamondPrice?` + ${diamondPrice} gyémánt`:""}.`),...s.journal].slice(0,60),gmMessages:[gm("A Szem észrevette a cserét",`Egy játékospiaci tranzakció új tárgyat hozott a készletedbe: ${item.name}.`,"world"),...s.gmMessages].slice(0,20)}; }); return result; }, []);
   const sell = useCallback((instanceId: string) => { let result={success:false,message:"Ez a tárgy már nincs a táskádban."}; setData(s=>{const owned=s.inventory.find(x=>x.instanceId===instanceId);if(!owned)return s;const item=getItem(owned.itemId); if(!isSellable(item)){result={success:false,message:`${item.name} nem értékesíthető. A tárgy történeti, bizonyítéki vagy kötött státuszú.`}; return s;} const effective=getEffectiveStatsWithBuffs(s),price=sellingPrice(item.basePrice,effective.appraisal,s.equipment);result={success:true,message:`${item.name} elkelt.`};return {...s,gold:s.gold+price,inventory:s.inventory.filter(x=>x.instanceId!==instanceId),marketDemand:{...s.marketDemand,[item.id]:Math.max(-30,s.marketDemand[item.id]-3)},reputationParts:{...s.reputationParts,economic:s.reputationParts.economic+1},journal:[entry("market","Eladás",`${item.name} — ${price} arany.`),...s.journal].slice(0,60)};});return result;}, []);
-  const useNpcFunction = useCallback((npcId: NpcId, functionId: string, targetId?: string) => {
+  const useNpcFunction = useCallback((npcId: NpcId, functionId: string, targetId?: string, actionId?: string) => {
+    // Zora purchases use a persistent action receipt. Preflight is deliberately
+    // completed before the guard is called, so rejected attempts never reserve IDs.
     if (npcId === "zora" && targetId?.startsWith("buy:")) {
-      const now = Date.now();
-      const previous = zoraPurchaseCooldown.current[targetId] ?? 0;
-      if (now - previous < 500) return { success:false, message:"A vásárlás már feldolgozás alatt áll. Várj egy pillanatot." };
-      zoraPurchaseCooldown.current[targetId] = now;
+      const npc = NPCS.find(n => n.id === npcId);
+      const fn = NPC_FUNCTIONS.find(x => x.id === functionId && x.npcId === npcId);
+      const selectedId = targetId.slice(4);
+      const item = ITEMS.find(candidate => candidate.id === selectedId);
+      if (!npc || !fn || fn.kind !== "spiceTrade") return { success:false, message:"Ismeretlen kereskedői funkció." };
+      if (data.currentRegion !== npc.region) return { success:false, message:`Jelenleg nem tudsz interakcióba lépni vele, mert nem a(z) ${npc.region} helyszínén vagy.` };
+      if (!npcRuntimePresent(npc, getWorldTime().hour, data.npcStates[npc.id])) return { success:false, message:`${npc.name} jelenleg más dolgaival foglalkozik. Most nem tudod használni a funkcióját.` };
+      if (!fn.itemIds?.includes(selectedId as ItemId) || !item || !isMarketEligible(item) || !itemAvailableInRegion(item, npc.region)) {
+        return { success:false, message:"A kiválasztott áru nem érhető el Zora pultjánál." };
+      }
+      if (data.inventory.length >= 80) return { success:false, message:"A táskád megtelt (80/80)." };
+      const cost = marketPrice(item.basePrice, data.marketDemand[item.id] ?? 0, data.relationships[npc.id] ?? 0, data.equipment, npc.region, item.id);
+      if (data.gold < cost) return { success:false, message:`Ehhez ${cost} arany szükséges.` };
+
+      const fingerprint = JSON.stringify({ version:1, npcId, functionId, itemId:item.id, price:cost, region:npc.region });
+      let committedState: GameData | null = null;
+      const guarded = zoraTransactionGuard.current!.execute(actionId ?? "", fingerprint, () => {
+        let next: GameData = {
+          ...data,
+          gold: data.gold - cost,
+          inventory: [...data.inventory, makeInventoryItem(item.id)],
+        };
+        const purchaseText = item.name + " — " + cost + " arany; Zoránál vásárolva.";
+        const purchaseMemory = addMemory({kind:"npc",title:"Vásárlás Zorától",text:purchaseText,npcId:npc.id,region:npc.region,district:npc.district,tags:["trade","zora","purchase",item.id],importance:1,at:stamp()});
+        const narrativeState = recordDynamicEvent(next.narrativeState,{type:"world_flag",at:stamp(),npcId:npc.id,region:npc.region,tags:["trade","npc-function","zora","purchase",item.id],summary:purchaseText,importance:1});
+        next = {
+          ...next,
+          marketDemand:{...next.marketDemand,[item.id]:Math.min(40,(next.marketDemand[item.id]??0)+4)},
+          reputationParts:{...next.reputationParts,economic:next.reputationParts.economic+1},
+          worldMemories:[purchaseMemory,...next.worldMemories].slice(0,160),
+          journal:[entry("market","Vásárlás Zorától",purchaseText),...next.journal].slice(0,80),
+          narrativeState:syncNarrativeDirector(narrativeState,buildNarrativeContext({region:next.currentRegion,playerIdentity:next.identity,relationshipFacets:next.relationshipFacets,memories:[purchaseMemory,...next.worldMemories],npcStates:next.npcStates,questStatus:next.questStatus,activeQuestId:next.trackedQuestId,worldHour:getWorldTime().hour,eyeSignals:next.gmMessages.slice(0,6).map(m=>({title:m.title,body:m.body,tone:m.tone}))}),stamp())
+        };
+
+        // Preserve the existing generic NPC-function usage effects.
+        const activityTag = `npc-function:${fn.id}`;
+        const seen = hasActivityXpMemory(next, activityTag);
+        next = {
+          ...next,
+          journal:[entry("system",fn.title,`${npc.name} · ${fn.description}`),...next.journal].slice(0,60),
+          reputationParts:{...next.reputationParts,relationships:next.reputationParts.relationships+1,activity:next.reputationParts.activity+1}
+        };
+        if (!seen) {
+          const gained = applyXpGain(next, 2);
+          const memory = addMemory({kind:"world",title:"Új funkció felfedezve",text:`${npc.name}: ${fn.title}`,tags:["npc-function",`activity-xp:${activityTag}`],importance:1,at:stamp()});
+          next = {...next,...gained,worldMemories:[memory,...next.worldMemories].slice(0,160)};
+        }
+        committedState = next;
+        return { success:true, message:`Megvetted: ${item.name}. Ár: ${cost} arany. Maradt: ${next.gold} arany; a tárgy bekerült a táskádba.` };
+      });
+
+      if (guarded.status === "executed" && committedState) {
+        setData({...committedState, regionAccess:deriveRegionAccess(committedState)});
+      }
+      return { success:guarded.success, message:guarded.message };
     }
+
     let result={success:false,message:"Ezt a funkciót most nem tudod használni."};
     setData(s=>{
       const npc=NPCS.find(n=>n.id===npcId); const fn=NPC_FUNCTIONS.find(x=>x.id===functionId && x.npcId===npcId);
@@ -700,7 +756,7 @@ export function useGameStore(): GameState {
       return next;
     });
     return result;
-  }, []);
+  }, [data]);
   const interactNpc = useCallback((npcId: NpcId) => update(s=>{const npc=NPCS.find(n=>n.id===npcId);if(!npc||!s.regionAccess[npc.region]||s.currentRegion!==npc.region||!npcRuntimePresent(npc,getWorldTime().hour,s.npcStates[npc.id]))return s;const facets={...s.relationshipFacets,[npcId]:applyFacetDelta(s.relationshipFacets[npcId],{trust:2,respect:1,affection:1})};const next=relationshipAggregate(facets[npcId]);const memory=addMemory({kind:"npc",title:"Találkozás",text:`Találkoztál ${npc.name} karakterével a ${npc.location ?? npc.district ?? "város"} helyszínen.`,npcId,region:npc.region,district:npc.district,tags:["meeting","npc"],importance:1,at:stamp()});const identity=mergeIdentity(s.identity,{axes:{orderFreedom:0,honorOpportunism:2,mercyCruelty:1,curiosityPragmatism:2,ambitionIndependence:1,riskSafety:0,loyaltyAutonomy:3},affinities:{combat:0,shadow:0,social:3,trade:0,lore:0}});const nextState={...s,identity,relationships:{...s.relationships,[npcId]:next},relationshipFacets:facets,npcStates:{...s.npcStates,[npcId]:{status:stateForRelationship(facets[npcId]),updatedAt:stamp(),note:"A találkozások hatással vannak a kapcsolatra."}},worldMemories:[memory,...s.worldMemories].slice(0,120),reputationParts:{...s.reputationParts,relationships:s.reputationParts.relationships+1,activity:s.reputationParts.activity+1},journal:[entry("world","Városlakóval találkoztál",`${npc.name} mostantól egy kicsit jobban ismer.`),...s.journal].slice(0,60),gmMessages:[gm("A Szem feljegyezte",`${npc.name} kapcsolatod most ${next}. A következő találkozás már nem ugyanaz lesz.`,"personal"),...s.gmMessages].slice(0,20)}; const ns=recordDynamicEvent(s.narrativeState,{type:"relationship",at:stamp(),npcId,region:npc.region,tags:["npc","relationship"],summary:`Találkozás és kapcsolati változás: ${npc.name}.`,importance:1}); nextState.narrativeState=syncNarrativeDirector(ns,buildNarrativeContext({region:s.currentRegion,playerIdentity:identity,relationshipFacets:facets,memories:[memory,...s.worldMemories],npcStates:nextState.npcStates,questStatus:s.questStatus,activeQuestId:s.trackedQuestId,worldHour:getWorldTime().hour,eyeSignals:s.gmMessages.slice(0,6).map(m=>({title:m.title,body:m.body,tone:m.tone}))}),stamp()); return nextState;}),[update]);
   const acceptSideQuest = useCallback((sideQuestId: string) => { let result = { success:false, message:"Ez a történet már nem érhető el." }; update(s => { const record=s.narrativeState.runtime.sideQuests.records.find(r=>r.id===sideQuestId); if(!record||record.status!=="offered") return s; const npc=NPCS.find(n=>n.id===record.blueprint.giver); if(!npc||s.currentRegion!==record.blueprint.region||!npcRuntimePresent(npc,getWorldTime().hour,s.npcStates[npc.id])) { result={success:false,message:"A történetadó jelenleg nincs elérhető közelségben."}; return s; } const ns=activateSideQuest(s.narrativeState,sideQuestId,Date.now()); const facets={...s.relationshipFacets,[npc.id]:applyFacetDelta(s.relationshipFacets[npc.id],{trust:2,respect:1,suspicion:-1})}; const memory=addMemory({kind:"quest",title:"Melléktörténet vállalva",text:`Elfogadtad ${npc.name} történetét.`,npcId:npc.id,region:npc.region,district:npc.district,tags:["side-quest","accepted",record.blueprint.source],importance:2,at:stamp()}); result={success:true,message:"Mellékküldetés elfogadva."}; return {...s,narrativeState:ns,relationshipFacets:facets,relationships:{...s.relationships,[npc.id]:relationshipAggregate(facets[npc.id])},worldMemories:[memory,...s.worldMemories].slice(0,160),journal:[entry("quest","Melléktörténet vállalva",record.blueprint.hook),...s.journal].slice(0,80),gmMessages:[gm("A Szem feljegyezte",`${npc.name} történetébe beléptél. A megoldás módja nyomot hagy majd.`,"personal"),...s.gmMessages].slice(0,20)}; }); return result; }, [update]);
   const declineSideQuest = useCallback((sideQuestId: string) => { let result={success:false,message:"Ez a történet már nem érhető el."}; update(s=>{const record=s.narrativeState.runtime.sideQuests.records.find(r=>r.id===sideQuestId); if(!record||record.status!=="offered") return s; const npc=NPCS.find(n=>n.id===record.blueprint.giver); const ns=resolveSideQuestRuntime(s.narrativeState,sideQuestId,"declined",Date.now()); if(!npc){result={success:true,message:"Figyelmen kívül hagytad a történetet."}; return {...s,narrativeState:ns};} const facets={...s.relationshipFacets,[npc.id]:applyFacetDelta(s.relationshipFacets[npc.id],{trust:-2,respect:-1,suspicion:1})}; const memory=addMemory({kind:"quest",title:"Melléktörténet elutasítva",text:`Nem vállaltad el ${npc.name} kérését.`,npcId:npc.id,region:npc.region,district:npc.district,tags:["side-quest","declined",record.blueprint.source],importance:1,at:stamp()}); result={success:true,message:"Figyelmen kívül hagytad. A kapcsolat emlékszik rá."}; return {...s,narrativeState:ns,relationshipFacets:facets,relationships:{...s.relationships,[npc.id]:relationshipAggregate(facets[npc.id])},worldMemories:[memory,...s.worldMemories].slice(0,160),journal:[entry("quest","Melléktörténet elutasítva",`${npc.name} emlékezni fog a döntésedre.`),...s.journal].slice(0,80),gmMessages:[gm("A Szem feljegyezte",`${npc.name} nem felejti el, hogy most nemet mondtál.`,"personal"),...s.gmMessages].slice(0,20)};}); return result;},[update]);
