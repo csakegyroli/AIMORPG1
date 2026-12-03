@@ -103,3 +103,42 @@ export type CanonCalendarEvent = { id:string; title:string; dayOfYear:number; du
 export type RewardRollState = { sourceId: string; roll: number; lootRoll: number; rarity: ItemRarity | null; itemId: ItemId | null; gold: number; diamonds: number; xp: number; seed: string };
 export type JournalEntry = { id: string; kind: "quest" | "market" | "world" | "gm" | "system"; title: string; text: string; at: string };
 export type GmMessage = { id: string; title: string; body: string; tone: "warning" | "world" | "personal"; seen: boolean; at: string };
+
+
+export type DocumentAuthenticityStatus = "unverified" | "verified" | "rejected" | "inconclusive";
+export type LenaDocumentSource = {
+  documentId: string;
+  itemId: ItemId;
+  issuer: string | null;
+  sourceReference: string | null;
+  issueData: string | null;
+  sealIdentifier: string | null;
+  rovanCaseEligible: boolean;
+};
+export type DocumentVerificationRecord = {
+  documentId: string;
+  status: DocumentAuthenticityStatus;
+  observedIssuer: string;
+  observedOrigin: string;
+  observedSeal: string;
+  checkedAt: string;
+  reason: string;
+};
+export type DocumentRegistryState = { verifications: Record<string, DocumentVerificationRecord> };
+export type DocumentCustodyReference = {
+  kind: "player_inventory" | "shipment";
+  referenceId: string;
+  shipmentId?: string;
+  manifestLineId?: string;
+  custodyEventId?: string;
+  holder: string;
+};
+export type VerifiedDocumentReference = {
+  type: "authenticated_document";
+  documentId: string;
+  issuer: string;
+  sourceReference: string;
+  authenticityStatus: "verified";
+  custodyReference: DocumentCustodyReference;
+  sourceItemId: ItemId;
+};
