@@ -69,7 +69,7 @@ async function setWorldHour(page, hour) {
 
 async function openNpc(page, districtName, npcName) {
   await page.getByRole("button", { name: "Városrészek" }).click();
-  if (await page.locator(".outskirts-world").count() === 0) {
+  if (!(await page.locator(".outskirts-world").isVisible().catch(() => false))) {
     await page.getByRole("button", { name: "Jelenlegi hely részletei" }).click();
   }
   const district = page.locator(".outskirts-world .district-card").filter({ hasText: districtName }).first();
