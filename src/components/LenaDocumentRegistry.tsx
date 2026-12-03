@@ -27,11 +27,11 @@ export function LenaDocumentRegistry({ game, notify }: { game: GameState; notify
         <p><b>Eredet:</b> {record.origin ?? "Nincs authored eredetadat"}</p>
         <p><b>Forrás:</b> {record.sourceReference ?? "Hiányzik"} · <b>Item:</b> {record.itemId}</p>
         <p><b>Kiadás:</b> {record.issueData ?? "Nincs authored kiadási adat"} · <b>Pecsét/azonosító:</b> {record.sealIdentifier ?? "Nincs authored pecsétadat"}</p>
-        <p><b>Custody:</b> {record.custody ? `${record.custody.kind} · ${record.custody.referenceId}${record.custody.manifestLineId ? ` · ${record.custody.manifestLineId}` : ""}${record.custody.custodyEventId ? ` · ${record.custody.custodyEventId}` : ""}` : "Nincs inventory- vagy Shipment-példány"}</p>
+        <p><b>Custody-lánc:</b> {record.custodyChain.length ? record.custodyChain.map((entry, index) => `${index + 1}. ${entry.holder} · ${entry.referenceId}${entry.manifestLineId ? ` · ${entry.manifestLineId}` : ""}${entry.custodyEventId ? ` · ${entry.custodyEventId}` : ""}`).join(" → ") : "Nincs inventory- vagy Shipment-példány"}</p>
         {record.verification && <p><b>Utolsó ellenőrzés:</b> {record.verification.reason}</p>}
         <details><summary>Összehasonlítás és hitelesítés</summary>
           <label>Kibocsátó a vizsgált példányon<input value={observed.issuer} onChange={event => update(record.documentId, "issuer", event.target.value)} placeholder="A példányon olvasható kibocsátó" /></label>
-          <label>O eredet / nyilvántartási hely<input value={observed.origin} onChange={event => update(record.documentId, "origin", event.target.value)} placeholder="A példányon feltüntetett eredet" /></label>
+          <label>Eredet / nyilvántartási hely<input value={observed.origin} onChange={event => update(record.documentId, "origin", event.target.value)} placeholder="A példányon feltüntetett eredet" /></label>
           {record.sealIdentifier && <label>Pecsétazonosító<input value={observed.seal} onChange={event => update(record.documentId, "seal", event.target.value)} placeholder="A pecsét leírása" /></label>}
           <button className="gold-button" type="button" onClick={() => verify(record)}>Összehasonlítás Lenával</button>
         </details>
