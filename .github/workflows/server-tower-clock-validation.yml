@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: server-tower-clock-\${{ github.ref }}
+  group: server-tower-clock-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -33,7 +33,7 @@ jobs:
       - name: Checkout exact commit
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.sha }}
+          ref: ${{ github.sha }}
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
