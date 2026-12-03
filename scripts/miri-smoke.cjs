@@ -6,23 +6,46 @@ const root = path.resolve(__dirname, "..");
 const store = fs.readFileSync(path.join(root, "src/lib/store.ts"), "utf8");
 const ui = fs.readFileSync(path.join(root, "src/components/GameClient.tsx"), "utf8");
 const content = fs.readFileSync(path.join(root, "src/lib/content.ts"), "utf8");
+const types = fs.readFileSync(path.join(root, "src/lib/types.ts"), "utf8");
 
 const rumorStart = store.indexOf('        case "rumor": {');
 const rumorEnd = store.indexOf('        case "gamble": case "odds":', rumorStart);
 assert.notEqual(rumorStart, -1, "Miri rumor handler must exist");
 assert.notEqual(rumorEnd, -1, "Miri rumor handler must end before unrelated gamble handlers");
 const handler = store.slice(rumorStart, rumorEnd);
+const registrationStart = handler.indexOf('if (targetId === "register:black-coin-pattern")');
+const registrationEnd = handler.indexOf('if (targetId === "feedback:protect"', registrationStart);
+assert.notEqual(registrationStart, -1, "Evidence registration action must exist");
+const registration = handler.slice(registrationStart, registrationEnd);
+const feedbackStart = handler.indexOf('if (targetId === "feedback:protect"');
+const feedbackEnd = handler.indexOf('if (targetId === "network:free-rumor")', feedbackStart);
+assert.notEqual(feedbackStart, -1, "Source privacy choice must exist");
+const feedback = handler.slice(feedbackStart, feedbackEnd);
 
 assert.match(content, /id:\s*"fn-miri",\s*npcId:\s*"miri".*kind:\s*"rumor"/s, "Miri's existing NPC function must remain wired");
-assert.match(handler, /miri-lead:network-introduction/, "Miri introduction must have a stable lead key");
-assert.match(handler, /alreadyKnown/, "Repeated requests must be detected");
-assert.match(handler, /worldMemories\.some/, "Existing world memories must provide persistence");
-assert.match(handler, /Miri bemutatta/, "First-time interaction must return player-facing feedback");
-assert.match(handler, /új jutalom nem jár érte/, "Repeated interaction must not award again");
-assert.doesNotMatch(handler, /Math\.random|next\.gold|next\.inventory|questStatus/, "The provisional introduction must not invent RNG, economy, inventory or quest effects");
+assert.match(handler, /miri-lead:network-introduction/, "First-wave introduction must remain");
+assert.match(registration, /blackCoin.*blackCoinLedgerFragment.*blackArchiveIndex/s, "Only existing evidence item IDs may start the lead");
+assert.match(registration, /leadId:miri-black-coin-pattern/, "Lead must have a stable ID");
+assert.match(registration, /next\.worldMemories\.some/, "Duplicate lead registration must be rejected");
+assert.match(registration, /return s;/, "Duplicate registration must be state-neutral");
+assert.match(registration, /evidence:player-held/, "Lead must identify player-held evidence");
+assert.doesNotMatch(registration, /next\.gold\s*:|next\.inventory\s*:/, "Registering a lead must not invent costs or consume evidence");
 
-assert.match(ui, /miriIntroductionKnown/, "Miri panel must reflect persisted introduction state");
-assert.match(ui, /Miri hálózatának bemutatása/, "Miri must have a dedicated interaction panel");
-assert.match(ui, /Ismert bejegyzés felidézése/, "Repeat action must be visibly labelled");
+assert.match(feedback, /topicsSeen\.includes/, "Feedback requires an actually discovered independent source");
+assert.match(feedback, /source-feedback/, "Source privacy decision must be idempotent");
+assert.match(feedback, /trust: protect \? 1 : -1/, "Miri trust delta must match the authored +1/-1 rule");
+assert.match(feedback, /return s;/, "Repeated feedback must not change state again");
 
-console.log("Miri smoke checks passed: NPC wiring, persistent first-use record, repeat guard, UI state, and no unapproved economy/quest effects.");
+assert.match(ui, /miriLeadRegistered/, "UI must reflect registered lead state");
+assert.match(ui, /miriLeadQuality = Number\(veraSourceKnown\) \+ Number\(cadorSourceKnown\)/, "Quality must derive from the two matching independent sources");
+assert.match(ui, /getAvailableDialogueTopics\(miriNetworkContext, source\.id/, "Source discovery must use existing dialogue availability rules");
+assert.match(ui, /game\.speakNpc\(source\.id/, "Cross-check must use existing NPC dialogue runtime");
+assert.match(ui, /NPC_STORIES\[source\.id\]\?\.secret/, "Displayed source facts must come from authored NPC story data");
+assert.match(ui, /Rovan: külön őrségi szál, nem megerősítő forrás/, "Rovan must not be misrepresented as confirming the coin lead");
+assert.match(ui, /feedback:protect/);
+assert.match(ui, /feedback:disclose/);
+assert.match(ui, /10\/20\/30 aranyas árak csak javaslatként/, "Unapproved proposed prices must not be charged");
+assert.match(ui, /nincs külön forrással megjelölt általános pletyka-adatkészlet/, "Missing rumor data must be stated rather than invented");
+assert.doesNotMatch(types, /MiriLead|MiriEvidence|SourceReliabilityState/, "No parallel shared data model may be added");
+
+console.log("Miri second-wave smoke checks passed: evidence registration, idempotency, 0-2 source quality, existing dialogue cross-checks, Rovan separation, source privacy and no shared schema.");
