@@ -56,7 +56,7 @@ async function seedSave(page) {
   await delay(800);
 }
 
-async function setWorldHour(hour) {
+async function setWorldHour(page, hour) {
   await page.evaluate(targetHour => {
     const base = Date.UTC(2026, 7, 13, targetHour - 6, 0, 0);
     const performanceBase = performance.now();
@@ -140,23 +140,23 @@ async function runScenario(choice) {
   await page.locator(".prologue-backdrop").waitFor({ state: "hidden" }).catch(() => {});
   await seedSave(page);
 
-  await setWorldHour(17);
+  await setWorldHour(page, 17);
   let modal = await openMiriNetwork(page, 0);
   assert.match(await modal.innerText(), /Forrásminőség: 0\/2/);
   await closeMiri(page);
 
-  await setWorldHour(12);
+  await setWorldHour(page, 12);
   await revealSecret(page, "Kapuváros", "Vera Noll");
   let state = await readState(page);
   assert.equal(state.relationshipFacets.vera.trust, 70);
   assert.equal(state.relationshipFacets.vera.affection, 55);
 
-  await setWorldHour(17);
+  await setWorldHour(page, 17);
   modal = await openMiriNetwork(page, 1);
   assert.match(await modal.innerText(), /Forrásminőség: 1\/2/);
   await closeMiri(page);
 
-  await setWorldHour(12);
+  await setWorldHour(page, 12);
   await revealSecret(page, "Régi Piac", "Cador");
   state = await readState(page);
   assert.equal(state.relationshipFacets.cador.trust, 70);
@@ -166,7 +166,7 @@ async function runScenario(choice) {
   assert.ok(state.journal.some(entry => entry.title.includes("Vera")));
   assert.ok(state.journal.some(entry => entry.title.includes("Cador")));
 
-  await setWorldHour(17);
+  await setWorldHour(page, 17);
   modal = await openMiriNetwork(page, 2);
   state = await readState(page);
   assert.equal(Number(state.worldMemories.some(memory => memory.npcId === "vera" && memory.tags.includes("secret")))
@@ -201,7 +201,7 @@ async function runScenario(choice) {
     journal: state.journal.filter(entry => entry.title.includes("Miri forrás")),
     memories: state.worldMemories.filter(memory => memory.tags.includes("source-feedback")),
   }), committedSnapshot, "reload must preserve the once-only decision without changing persisted state");
-  await setWorldHour(17);
+  await setWorldHour(page, 17);
   const reopened = await openMiriNetwork(page);
   assert.equal(await reopened.getByRole("button", { name: "Visszajelzek, a forrásokat védve" }).count(), 0);
   assert.equal(await reopened.getByRole("button", { name: "Felfedem a forrásokat" }).count(), 0);
