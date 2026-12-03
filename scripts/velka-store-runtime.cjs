@@ -70,8 +70,11 @@ const velka = ITEMS.filter(item =>
   && !isForgeProtectedItem(item)
   && craftRecipeForItem(item, "outskirts").length > 0
 );
-assert.deepEqual(velka.map(item => item.id).sort(), ["oakShield", "paddedArmor", "travelerBoots"].sort(),
-  "Velka catalogue must use only the three existing authored defensive items");
+assert.deepEqual(velka.map(item => item.id).sort(), [
+  "ashweaveCoat", "blackIronBuckler", "courierRunners", "oakShield", "paddedArmor",
+  "set_outskirts_common_armor", "set_outskirts_common_boots", "set_outskirts_common_shield",
+  "smokeStepBoots", "travelerBoots",
+].sort(), "Velka catalogue must use the existing authored defensive items only");
 assert.ok(!velka.some(item => ["weapon", "accessory"].includes(item.slot)), "Velka must not expose Borin weapon/accessory roles");
 const velkaNpc = NPCS.find(npc => npc.id === "velka");
 const velkaFunction = NPC_FUNCTIONS.find(fn => fn.id === "fn-velka" && fn.npcId === "velka" && fn.kind === "forge");
