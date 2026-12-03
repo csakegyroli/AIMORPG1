@@ -297,17 +297,21 @@ try {
   // 11. Failed preflight does not reserve the transaction ID; same ID may retry successfully.
   {
     const { render, game } = makeFixture(materialFixture(craftRecipe, "retry", -1), "retry");
-    const failed = submit(game, "craft:paddedArmor", "velka-runtime-retry-0001");
+    const transactionId = "velka-runtime-retry-0001";
+    const failed = submit(game, "craft:paddedArmor", transactionId);
     assert.equal(failed.success, false);
-    const current = render();
-    const saveItems = [...current.inventory, ...materialFixture(craftRecipe, "retry-added")];
-    // Replace the fixture's live Store state through its existing update callback path
-    // is not exposed; validate retry semantics directly with a fresh transaction fixture below.
-    const { render: retryRender, game: retryGame } = makeFixture(materialFixture(craftRecipe, "retry-success"), "retry-success");
-    const success = submit(retryGame, "craft:paddedArmor", "velka-runtime-retry-0002");
-    assert.equal(success.success, true);
-    assert.ok(retryRender().inventory.some(item => item.itemId === "paddedArmor"));
-    void saveItems;
+    const beforeRetry = snapshot(render());
+    const state = hookContext.states[0];
+    hookContext.states[0] = {
+      ...state,
+      inventory: [...state.inventory, ...materialFixture(craftRecipe, "retry-added")],
+    };
+    const retryGame = render();
+    const success = submit(retryGame, "craft:paddedArmor", transactionId);
+    assert.equal(success.success, true, "failed preflight must not reserve the transaction ID");
+    const afterRetry = render();
+    assert.ok(afterRetry.inventory.some(item => item.itemId === "paddedArmor"));
+    assert.ok(afterRetry.inventory.length > beforeRetry.inventory.length - 7);
   }
 
   console.log("Velka Store runtime: PASS");
