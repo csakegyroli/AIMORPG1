@@ -328,9 +328,11 @@ try {
 
   process.stdout.write("Borin Store hook runtime: successful craft exact inventory delta + output instance: PASS\n");
   process.stdout.write("Borin Store hook runtime: insufficient/invalid craft atomicity: PASS\n");
+  process.stdout.write("Borin Store hook runtime: full-bag insufficient-input craft atomicity: PASS\\n");
   process.stdout.write("Borin Store hook runtime: full 80-item craft net-capacity boundary: PASS\n");
   process.stdout.write("Borin Store hook runtime: successful dismantle exact helper yields + selected-instance removal: PASS\n");
-  process.stdout.write("Borin Store hook runtime: protected/quest, non-owned, stale and invalid dismantle rejection: PASS\n");
+  process.stdout.write("Borin Store hook runtime: protected/quest and historical/evidence, non-owned, stale and invalid dismantle rejection: PASS\n");
+  process.stdout.write("Borin Store hook runtime: duplicate instance-ID hydration sanitization: PASS\\n");
   process.stdout.write("Borin Store hook runtime: 80-item dismantle capacity atomicity: PASS\n");
   process.stdout.write("Borin Store hook runtime: UI submission-path replay and payload collision: PASS\n");
 } finally {
