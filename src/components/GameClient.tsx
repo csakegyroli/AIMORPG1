@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { ITEMS, NPCS, QUESTS, REGIONS, STAT_DEFINITIONS, OUTSKIRTS_DISTRICTS, REGION_DISTRICTS, NPC_STORIES, NPC_FUNCTIONS } from "@/lib/content";
 import { getEffectiveStats, getItem, getActiveEquipmentSetProgress, groupScore, marketPrice, sellingPrice, XP_FOR_LEVEL } from "@/lib/rules";
 import { ITEM_CATEGORY_LABELS, ITEM_LEGAL_LABELS, itemCategory, itemLegalStatus, regionalMarketItems, REGIONAL_MARKET_NAMES, isMarketEligible, getEquipmentSet, getEquipmentSetCollectionProgress, craftRecipeForItem, dismantleYieldsForItem } from "@/lib/itemSystem";
-import { getReputation, useGameStore } from "@/lib/store";
+import { getReputation, hasRevealedNpcSecret, useGameStore } from "@/lib/store";
 import { buildNarrativeContext, getAvailableDialogueTopics, evaluateSideQuestChoice } from "@/lib/narrative";
 import { rewardPreview } from "@/lib/rewardEconomy";
 import { chapterCompletedCount, chapterIsMastered, chapterProgress, regionGateStatus } from "@/lib/campaign";
@@ -798,8 +798,7 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
   const miriSourceStates = miriSources.map(source => {
     const sourceNpc = NPCS.find(record => record.id === source.id);
     const topicId = `${source.id}:secret`;
-    const session = game.narrativeState.runtime.dialogue.sessions[source.id];
-    const known = Boolean(session?.topicsSeen.includes(topicId));
+    const known = hasRevealedNpcSecret(game, source.id);
     const available = getAvailableDialogueTopics(miriNetworkContext, source.id, Date.now()).some(topic => topic.id === topicId);
     const cooldownUntil = game.narrativeState.runtime.dialogue.topicCooldownUntil[topicId] ?? 0;
     return {
