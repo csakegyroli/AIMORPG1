@@ -806,7 +806,9 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
   });
   const regionItems = regionalMarketItems(npc.region).filter(item => isMarketEligible(item));
   const shopItems = fn.itemIds?.length ? fn.itemIds.map(id=>getItem(id)).filter(Boolean) : regionItems;
-  const forgeCraftables = ITEMS.filter(item => item.slot && (item.regions?.includes(npc.region) || item.setId?.startsWith(`${npc.region}_`)) && (npc.id !== "garran" || (!isForgeProtectedItem(item) && craftRecipeForItem(item, npc.region).length > 0)));
+  const forgeCraftables = npc.id === "garran"
+    ? ITEMS.filter(item => item.slot && (item.regions?.includes(npc.region) || item.setId?.startsWith(`${npc.region}_`)) && !isForgeProtectedItem(item) && craftRecipeForItem(item, npc.region).length > 0)
+    : ITEMS.filter(item => item.slot && (item.regions?.includes(npc.region) || item.setId?.startsWith(`${npc.region}_`)) && item.rarity === "Közönséges").slice(0,8);
   const activeShop = shopItems.find(item=>item?.id===shopItem) ?? null;
   const activeFood = shopItems.find(item=>item?.id===shopItem && itemCategory(item)==="consumable") ?? null;
   const selectedCraft = forgeTarget.startsWith("craft:") ? ITEMS.find(i=>i.id===forgeTarget.slice(6)) : null;
