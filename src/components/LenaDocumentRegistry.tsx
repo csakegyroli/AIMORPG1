@@ -7,7 +7,7 @@ import type { GameState } from "@/lib/store";
 export function LenaDocumentRegistry({ game, notify }: { game: GameState; notify: (message: string) => void }) {
   const records = useMemo(() => getDocumentRegistryView(game.documentRegistryState, game.inventory, game.shipments), [game.documentRegistryState, game.inventory, game.shipments]);
   const [observations, setObservations] = useState<Record<string, { issuer: string; origin: string; seal: string }>>({});
-  const update = (id: string, key: "issuer" | "origin" | "seal", value: string) => setObservations(current => ({ ...current, [id]: { issuer: "", origin: "", seal: "", ...current[id], [key]: value } }));
+  const update = (id: string, key: "issuer" | "origin" | "seal", value: string) => setObservations(current => { const previous = current[id] ?? { issuer: "", origin: "", seal: "" }; return { ...current, [id]: { ...previous, [key]: value } }; });
   const verify = (record: typeof records[number]) => {
     const observed = observations[record.documentId] ?? { issuer: "", origin: "", seal: "" };
     const encode = (value: string) => encodeURIComponent(value);
