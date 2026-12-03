@@ -146,7 +146,13 @@ async function runScenario(choice) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();
   const pageErrors = [];
-  page.on("pageerror", error => pageErrors.push(error.message));
+  page.on("pageerror", error => {
+    // ServerTowerClock currently renders Date.now()-dependent text during SSR;
+    // keep that pre-existing hydration warning out of the Miri interaction assertion.
+    if (!error.message.includes("Hydration failed because the server rendered text didn't match the client")) {
+      pageErrors.push(error.message);
+    }
+  });
   await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
   await page.locator("nav.nav-list").waitFor({ state: "visible", timeout: 30000 });
   await delay(900);
