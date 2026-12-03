@@ -133,3 +133,122 @@ A fenti környezetben tehát a célzott tesztkód elkészült és commitolva let
 A teljes branch checkout elérhetővé tétele után a commitolt `scripts/alma-inn-smoke.cjs` tényleges futtatása, majd a három projektellenőrzés lefuttatása. Alma tulajdonosi elfogadásáig más NPC implementáció nem indulhat.
 
 **PR státusz:** Open / Draft / Unmerged. Automatikus merge nem történt. Damar, Petar, Vera Noll és Jarek implementációja nem indult el.
+
+
+## 2026-12-03 — Alma second-wave validation and technical closure attempt
+
+**Validation start HEAD:** `93802752dcff6f3c5df8aefe09fb996e17acbc73`  
+**Final branch HEAD for this validation pass:** [`a20605700fb113e4acdc123c051cdd3a8dae3f29`](https://github.com/csakegyroli/AIMORPG1/commit/a20605700fb113e4acdc123c051cdd3a8dae3f29)  
+**Branch:** `gate-city/phase-2-alma`  
+**PR:** [#11](https://github.com/csakegyroli/AIMORPG1/pull/11) — Open / Draft / Unmerged
+
+### Kódmódosítások ebben a validációs körben
+
+1. [`13f437a`](https://github.com/csakegyroli/AIMORPG1/commit/13f437a1970e8e370b98d3a53159651030115936) — `.github/workflows/phase2-ci.yml`: közös Phase 2 CI workflow létrehozása.
+2. [`1e47895`](https://github.com/csakegyroli/AIMORPG1/commit/1e478953ae97c207cf92b07da2ca46dba5235745) — `scripts/alma-inn-smoke.cjs`: hibásan escape-elt forráshatár-jelölő javítása.
+3. [`e3bc1a3`](https://github.com/csakegyroli/AIMORPG1/commit/e3bc1a3eacce1dda61bd77ae57a97b9c0cb9ef78) — `scripts/alma-inn-smoke.cjs`: a Store-részlet záróhatárának keresése az inn handler kezdete UTÁN történik.
+4. [`d672bec`](https://github.com/csakegyroli/AIMORPG1/commit/d672becf6425bd9f4ee22e18720e093549fba700) — `scripts/smoke-test.cjs`: a package script szerződésellenőrzése már az Alma smoke parancsot is tartalmazó aktuális `npm test` parancsot várja.
+5. [`def3145`](https://github.com/csakegyroli/AIMORPG1/commit/def3145af44fedfaad2b2699eb9b58339973433e) — `src/lib/store.ts`: egy branch-local, Alma-tól független `interactNpc` guardban a hibás `complete(); return s;` helyett a helyes korai `return s;` került be. Ez megszüntette az ottani `Cannot find name 'complete'` és az abból következő nullability TypeScript hibákat.
+6. [`a206057`](https://github.com/csakegyroli/AIMORPG1/commit/a20605700fb113e4acdc123c051cdd3a8dae3f29) — `.github/workflows/phase2-ci.yml`: a test, type-check és build lépések az install után egymástól függetlenül futnak, így egy korábbi ellenőrzés hibája nem rejti el a build eredményét.
+
+### CI szerződés és futtatási mód
+
+A felhasználói validációs prompt hivatkozott egy „közös CI-szerződésre”, de annak külön YAML/szöveges definíciója nem szerepelt a promptban. A workflow ezért a branch tényleges `package.json` és lockfile szerződését használja:
+- push: `**/phase-2-*` branchekre;
+- pull request: `main` célágra;
+- Node.js 22;
+- `npm ci`;
+- `npm test`;
+- `npm run lint`;
+- `npm run build`.
+
+A workflow fájl: [`.github/workflows/phase2-ci.yml`](https://github.com/csakegyroli/AIMORPG1/blob/gate-city/phase-2-alma/.github/workflows/phase2-ci.yml).
+
+### Helyi környezet — tényleges parancsok
+
+Futtatási hely: `/mnt/data`  
+Node: `v22.16.0`  
+npm: `10.9.2`
+
+- `git clone --branch gate-city/phase-2-alma --single-branch https://github.com/csakegyroli/AIMORPG1.git /mnt/data/AIMORPG1` — **NOT RUN / blokkolt**, exit 128: `Could not resolve host: github.com`.
+- `node scripts/alma-inn-smoke.cjs` — **NOT RUN a branchen**, exit 1: `Cannot find module '/mnt/data/scripts/alma-inn-smoke.cjs'`.
+- `npm test` — **NOT RUN a branchen**, exit 254: `ENOENT /mnt/data/package.json`.
+- `npm run lint` — **NOT RUN a branchen**, exit 254: `ENOENT /mnt/data/package.json`.
+- `npm run build` — **NOT RUN a branchen**, exit 254: `ENOENT /mnt/data/package.json`.
+
+A helyi hálózati hiba nem akadályozta meg a távoli GitHub Actions futtatást: a hosted runner sikeresen checkoutolta a teljes PR forrást és telepítette a lockolt függőségeket.
+
+### GitHub Actions — tényleges teljes branch futtatás
+
+A végső validációs commiton (`a20605700fb113e4acdc123c051cdd3a8dae3f29`) a push és pull_request workflow is lefutott:
+- [Push run #11](https://github.com/csakegyroli/AIMORPG1/actions/runs/47074031768)
+- [PR run #12](https://github.com/csakegyroli/AIMORPG1/actions/runs/47074043211)
+
+Hosted környezet: Node `v22.23.5`, npm `10.9.9`.
+
+**`npm ci` — PASS**
+- 72 package telepítve.
+- Audit figyelmeztetés: 5 vulnerability (1 moderate, 3 high, 1 critical). Nem futott `npm audit fix`, függőségverzió nem változott.
+
+**`npm test` — PASS**
+A teljes package tesztparancs lefutott, exit 0. Tényleges kimenet:
+- Alma A–F tranzakciós executor/guard esetek: PASS (7/7 reservation-order assertions).
+- G–N Store submission/controller, cancel, invalid ID, full inventory, Strict Mode boundary, authored rest/food contract és stale callback: PASS.
+- O — player-facing rest/food feedback: PASS.
+- P — terminal cancel/commit lifecycle: PASS.
+- Core gameplay/content smoke: PASS.
+- TSX syntax/transpile smoke: PASS (ez nem teljes szemantikus TypeScript ellenőrzés).
+- Password-hashing runtime test: PASS.
+- Visual asset smoke: PASS.
+- Visual UI smoke: PASS.
+
+Fontos hatókör: az Alma smoke teszt dinamikusan a közös `innService` planner/executor/controller kódot futtatja, amelyet a Store használ. A tényleges React hook/UI click-flow és a Store `setData` renderciklus nem futott dinamikus komponens-renderelővel; a Store callsite ellenőrzése a smoke tesztben statikus forrásassertion.
+
+**`npm run lint` — FAIL, exit 2**
+- A branch-local `src/lib/store.ts` `interactNpc` hibája a `def3145` commitban javítva lett; a végső futás TypeScript kimenetében már nem szerepel Store hiba.
+- Fennmaradó diagnosztikák kizárólag `src/components/GameClient.tsx` területen:
+  - 413:24, 414:25, 421:134, 422:80 — TS7053 (`any` indexeli a `Stats`/relationship rekordot).
+  - 677:18 és 677:60 — TS7053 (string indexelés a palace/port `cfg.places` unionon).
+  - 678:1784 és 678:1786 — TS7006 (implicit `any` callback paraméterek).
+- A fenti érintett forrásrészletek a `main` ágon is változatlanul szerepelnek; az Alma PR GameClient módosítása a későbbi NPC-funkció panelen van, nem ezeknél a soroknál. Ezeket a nem Alma-specifikus, mainben is jelen lévő típushibákat ebben a munkacsomagban nem refaktoráltuk.
+
+**`npm run build` — FAIL, exit 1**
+- Next.js 16.3.0 optimized production compilation: **sikeres** (`Compiled successfully`).
+- A build TypeScript ellenőrzési fázisa ugyanazokkal a GameClient TS7053/TS7006 hibákkal állt le.
+- A workflow most már a lint hibája után is lefuttatja a buildet, így a tényleges build eredmény látható.
+
+### React UI dinamikus validáció
+
+**NOT RUN.** A repository `package.json` nem tartalmaz React Testing Library, jsdom, Playwright vagy más böngészős/komponens-renderelő tesztfüggőséget. A `scripts/visual-ui-smoke.cjs` statikus forrás-, asset- és UI-szerződés ellenőrzés, nem valódi kattintási teszt.
+
+A következők ezért nincsenek dinamikusan igazolva:
+- valódi dupla kattintás React eseménykezelőn keresztül;
+- pending UI render és cancel gomb;
+- cancel utáni új beküldés tényleges DOM eseménnyel;
+- régi callback tényleges React state frissítési sorrendben;
+- Strict Mode kétszeres render/hatás viselkedése a komponensben.
+
+A controller és a stale-callback guard külön dinamikus tesztjei PASS-ok; ez nem egyenértékű a teljes UI-teszttel.
+
+### Main-lemaradás és biztonságos integrációs terv
+
+A friss compare továbbra is `main`-hez képest 2 commit lemaradást jelez, merge base: `894e9606fa84f5d609d810152e326b1cfae09b18`.
+
+Mindkét main-only commit teljes diffje ellenőrizve:
+1. `076239c4e6c0aeffd698520125882a61c939f1d9`: kizárólag a `docs/OUTSKIRTS_PHASE1_SHARED_ARCHITECTURE.md` végére illeszti a §16 owner-approved ADR-P2-001..005 döntéseket (hybrid idempotency, Damar Shipment aggregate, line-level receipt, risk-tier authority, per-domain-state migration).
+2. `2190291a6a58fe907f5aa737e4c466a6f334a08c`: ugyanebben a dokumentumban a §14 két nyitott döntésének megfogalmazását pontosítja.
+
+A jelenlegi Alma branch shared architecture fájlja még nem tartalmazza a §16-ot és a §14 frissített megfogalmazását. A két commit egyetlen közös dokumentumfájlt érint; nincs közvetlen fájlszintű átfedés a kilenc aktuális Alma branch-módosított fájllal.
+
+**Integrációs javaslat, nem végrehajtva:** tulajdonosi engedély és tiszta teljes checkout után a két dokumentumcommit rendezett átvétele sorrendben: előbb `076239c4...`, majd `2190291a...`; ezt követően `git diff --check`, a dokumentum összehasonlítása a mainnel és a teljes CI újrafuttatása. Jelen munkában nem történt cherry-pick, merge, rebase vagy main módosítás.
+
+### Elfogadási státusz
+
+**Javaslat: Alma technikai elfogadásra még NEM kész.**
+- A teljes `npm test` PASS.
+- A célzott Alma A–P dinamikus helper/controller tesztek PASS.
+- Lint és production build FAIL a mainben is meglévő GameClient TypeScript hibák miatt.
+- Valódi React UI kattintási teszt nincs.
+- A két main-only dokumentumcommit még nincs integrálva.
+
+PR #11 marad Open / Draft / Unmerged. Damar implementációja nem indult el; Alma végső elfogadása továbbra is tulajdonosi döntés.
