@@ -19,7 +19,7 @@ try {
   const helperPath = path.join(temp, "innService.cjs");
   fs.writeFileSync(helperPath, compiled.outputText);
 
-  const { executeAlmaInnTransaction, executeAlmaInnSubmission, createInnTransactionGuard, createInnSubmissionController, getInnRestPreview, getInnFoodPreview, planInnFoodPurchase, isInnUiSubmissionCurrent } = require(helperPath);
+  const { executeAlmaInnTransaction, executeAlmaInnSubmission, createInnTransactionGuard, createInnSubmissionController, getInnRestPreview, getInnFoodPreview, planInnFoodPurchase, isInnUiSubmissionCurrent, formatAlmaInnPlayerFeedback } = require(helperPath);
   const heartyStew = { id: "heartyStew", type: "consumable", basePrice: 24, effects: { healPercent: 20 } };
   const gateRations = { id: "gateRations", type: "consumable", basePrice: 12, effects: undefined };
   const makeArgs = (targetId, transactionId) => ({
@@ -269,6 +269,61 @@ try {
     assert.match(uiSource, /catch \{/);
   }
 
+  // O — player-facing feedback reflects the committed state delta and the selected route.
+  {
+    const rest = formatAlmaInnPlayerFeedback({
+      success: true, message: "rest",
+      state: { gold: 40, health: 113, inventoryCount: 79 },
+      addedItemId: null,
+    }, {
+      targetId: "rest", previousGold: 100, previousHealth: 100, price: 0, restPrice: 60,
+    });
+    assert.equal(rest.success, true);
+    assert.match(rest.message, /\+13 HP/);
+    assert.match(rest.message, /60 arany/);
+
+    const food = formatAlmaInnPlayerFeedback({
+      success: true, message: "purchase",
+      state: { gold: 76, health: 100, inventoryCount: 80 },
+      addedItemId: "heartyStew",
+    }, {
+      targetId: "buy:heartyStew", itemName: "Tartalmas ragu",
+      previousGold: 100, previousHealth: 100, price: 24,
+    });
+    assert.equal(food.success, true);
+    assert.match(food.message, /Tartalmas ragu/);
+    assert.match(food.message, /24 arany/);
+
+    const foodFunds = formatAlmaInnPlayerFeedback({
+      success: false, message: "insufficient-gold",
+      state: { gold: 10, health: 100, inventoryCount: 79 },
+      addedItemId: null,
+    }, {
+      targetId: "buy:heartyStew", itemName: "Tartalmas ragu",
+      previousGold: 10, previousHealth: 100, price: 24,
+    });
+    assert.match(foodFunds.message, /24 arany/);
+    assert.doesNotMatch(foodFunds.message, /pihenés ára/);
+
+    const restFunds = formatAlmaInnPlayerFeedback({
+      success: false, message: "insufficient-gold",
+      state: { gold: 10, health: 100, inventoryCount: 79 },
+      addedItemId: null,
+    }, {
+      targetId: "rest", previousGold: 10, previousHealth: 100, price: 0, restPrice: 60,
+    });
+    assert.match(restFunds.message, /60 arany/);
+
+    const fullHp = formatAlmaInnPlayerFeedback({
+      success: false, message: "full-health",
+      state: { gold: 100, health: 125, inventoryCount: 79 },
+      addedItemId: null,
+    }, {
+      targetId: "rest", previousGold: 100, previousHealth: 125, price: 0, restPrice: 60,
+    });
+    assert.match(fullHp.message, /Nem történt levonás/);
+  }
+
   console.log("A — insufficient gold / unchanged balances / same-ID retry: PASS");
   console.log("B — maximum HP / unchanged balances / same-ID retry: PASS");
   console.log("C — fn.itemIds rejection / unchanged balances / same-ID allow-list retry: PASS");
@@ -285,6 +340,7 @@ try {
   console.log("L — Strict Mode direct-state boundary: PASS");
   console.log("M — one-hour/60g rest, 10% HP, heartyStew 20%, gateRations non-healing: PASS");
   console.log("N — stale callback after cancel/restart cannot reset newer UI submission: PASS");
+  console.log("O — player-facing rest/food feedback matches actual costs and outcomes: PASS");
 } finally {
   fs.rmSync(temp, { recursive: true, force: true });
 }
