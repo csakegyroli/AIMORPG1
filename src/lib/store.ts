@@ -729,7 +729,7 @@ export function useGameStore(): GameState {
               relationships: { ...next.relationships, miri: relationshipAggregate(miriFacets) },
               npcStates: { ...next.npcStates, miri: { status: stateForRelationship(miriFacets), updatedAt: stamp(), note: protect ? "A játékos megőrizte Miri forrásainak kilétét." : "A játékos felfedte Miri hálózatának egyik forrásvédelmi titkát." } },
               worldMemories: [memory, ...next.worldMemories].slice(0, 160),
-              journal: [entry("choice", memory.title, memory.text), ...next.journal].slice(0, 60),
+              journal: [entry("system", memory.title, memory.text), ...next.journal].slice(0, 60),
               gmMessages: [gm("A Szem feljegyezte", memory.text, protect ? "personal" : "warning"), ...next.gmMessages].slice(0, 20),
             };
             result = { success: true, message: protect ? "Megőrizted a források kilétét. Miri bizalma +1." : "Felfedted a források kilétét. Miri bizalma −1." };
