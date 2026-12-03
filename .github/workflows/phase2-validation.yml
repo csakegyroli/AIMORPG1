@@ -49,6 +49,19 @@ jobs:
       - name: Full test suite
         run: npm test
 
+      - name: Install Chromium browser test runner
+        if: success()
+        run: |
+          npm install --prefix /tmp/borin-playwright --no-save --no-package-lock playwright@1.57.0
+          /tmp/borin-playwright/node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Borin player-facing Chromium E2E
+        if: success()
+        timeout-minutes: 8
+        env:
+          NODE_PATH: /tmp/borin-playwright/node_modules
+        run: node scripts/borin-ui-e2e.cjs
+
       - name: TypeScript lint
         run: npm run lint
 
