@@ -53,6 +53,8 @@ assert.doesNotMatch(types, /MiriLead|MiriEvidence|SourceReliabilityState/, "No p
 
 assert.match(store, /export function hasRevealedNpcSecret/, "The shared source-reveal predicate must exist");
 assert.match(store, /export function speakNpcState/, "The actual speakNpc transition must be testable");
+assert.match(store, /topic\.kind === "introduction" && alreadySeen/, "Repeated authored intro must suppress relationship rewards using persisted dialogue session uniqueness");
+assert.match(store, /const alreadySeen = Boolean\(state\.narrativeState\.runtime\.dialogue\.sessions\[npcId\]/, "Intro idempotency must use the existing saved dialogue session");
 assert.match(store, /memory\.tags\.includes\("dialogue"\)[\s\S]*memory\.tags\.includes\("secret"\)/, "A real dialogue secret memory must accompany the seen topic");
 assert.ok(content.includes("Egy fekete szegélyű érmét már évekkel korábban látott"), "Vera source must remain authored");
 assert.ok(content.includes("Egy régi könyvben már megtalálta ugyanazt a mintát"), "Cador source must remain authored");
