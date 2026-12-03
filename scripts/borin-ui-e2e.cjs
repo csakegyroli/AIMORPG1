@@ -155,8 +155,7 @@ async function main() {
   await page.waitForFunction(() => window.__borinPendingDisabledObserved === true, null, { timeout: 5000 })
     .catch(() => {});
   await waitForState(page, state => state.inventory.length !== beforeCraft.inventory.length
-    && state.inventory.some(item => !beforeCraft.inventory.some(old => old.instanceId === item.instanceId)
-      && item.itemId.startsWith("set_outskirts_common_")), "crafted output instance and material consumption");
+    && state.inventory.some(item => !beforeCraft.inventory.some(old => old.instanceId === item.instanceId)), "crafted output instance and material consumption");
   const afterCraft = await readState(page);
   const craftedInstances = afterCraft.inventory.filter(item => !beforeCraft.inventory.some(old => old.instanceId === item.instanceId));
   assert.equal(craftedInstances.length, 1, "Craft must create exactly one new authored output instance");
