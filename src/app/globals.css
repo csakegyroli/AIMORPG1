@@ -1686,3 +1686,19 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .capital-world-hero-seal .eye-entity--compact{width:60px;height:40px;}
 }
 @media(prefers-reduced-motion:reduce){.eye-entity-gaze{transition:none!important;transform:translate(-50%,-50%)!important}.eye-entity-pupil{box-shadow:none!important}}
+
+/* Siven: player-facing, decision-led expedition workbench */
+.siven-expedition-panel{display:grid;gap:14px;margin-top:8px}
+.siven-expedition-panel>p{margin:0;color:var(--muted,#a9a08e);line-height:1.65}
+.siven-expedition-panel select{width:100%;min-height:42px;padding:9px 12px;border:1px solid rgba(198,166,105,.28);border-radius:8px;background:#171914;color:inherit}
+.siven-expedition-panel .function-item-card{min-height:150px;text-align:left}
+.siven-expedition-panel .function-item-card em{font-style:normal;line-height:1.45}
+.siven-active-expedition,.siven-expedition-result{display:grid;gap:12px}
+.siven-expedition-choices{display:grid;gap:10px}
+.siven-choice{align-items:center;gap:14px}
+.siven-choice>div:first-child{min-width:0;flex:1}
+.siven-choice h4{margin:5px 0}
+.siven-choice p{margin:0 0 6px}
+.siven-choice-actions{display:flex;flex-direction:column;gap:7px;min-width:150px}
+.siven-expedition-panel .function-section-head{margin-top:4px}
+@media(max-width:680px){.siven-choice{align-items:stretch;flex-direction:column}.siven-choice-actions{display:grid;grid-template-columns:1fr 1fr;min-width:0}.siven-expedition-panel .function-item-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
