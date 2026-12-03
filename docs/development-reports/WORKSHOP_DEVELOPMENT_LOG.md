@@ -170,3 +170,101 @@ The final Phase 2 Validation run completed with **success**. Each requested comm
 - Repair, durability, +1–+9 enhancement, profession mastery and a new recipe registry remain unimplemented and unresolved.
 - PR #12 remains Draft. Automated CI is green, but Borin is **not marked closed** until the remaining live gameplay/browser checks and owner acceptance are completed.
 - **Velka must not start** before Borin's remaining QA and owner acceptance.
+
+
+## 2026-12-03 — Borin Store/inventory transaction closeout dispatch
+
+> This entry supersedes the earlier second-wave note that Store-level inventory transitions had not yet been exercised. The dispatch's referenced 13-section owner template was not included in the dispatch text and was not present in the retrievable project context; the report below therefore uses 13 explicit sections matching the requested evidence areas rather than claiming an exact unseen template.
+
+### 1. Dispatch and scope
+- Repository: `csakegyroli/AIMORPG1`
+- Branch: `workshop/phase-2-borin`
+- Starting HEAD: `ac704adb8b6059683a1373bfdb8e0397a9cff692`
+- Final HEAD for this entry: `4b88ee6fb63ffbe3b34bcc6d1a34f0b2631b73e4`
+- PR #12 remains Open / Draft / Unmerged. No branch creation, main modification, merge, rebase or cherry-pick.
+- Velka was not started.
+
+### 2. Changed files
+- `scripts/borin-store-runtime.cjs` — new Store-hook runtime transaction fixture.
+- `scripts/borin-smoke.cjs` — invokes the Store runtime fixture as part of the focused Borin smoke command.
+- `docs/development-reports/WORKSHOP_DEVELOPMENT_LOG.md` — this closeout dispatch report.
+- No production source, shared `GameClient.tsx` typing, item definitions or recipes were changed in this dispatch.
+
+### 3. Test harness design and evidence boundary
+- The harness loads the actual `useGameStore` implementation, actual `useNpcFunction` callback, actual authored `ITEMS` / `NPC_FUNCTIONS`, actual `craftRecipeForItem` and `dismantleYieldsForItem`, and the actual save hydration path.
+- It invokes the same `useNpcFunction(npcId, functionId, targetId, transactionId)` submission method used by the UI.
+- React hook primitives are replaced by a small synchronous test shim so the real Store state updater can be observed deterministically in Node without introducing a second Store implementation.
+- World time is fixed at 12:00 for Borin's authored 06:00–20:00 presence window.
+- This is Store callback/state-transition runtime evidence, **not** a real React DOM mount or browser test. The distinction is retained below.
+
+### 4. Authored catalogue preservation
+- The test loads existing authored content and asserts exactly **12** Borin-eligible recipes across weapon, shield, armor, boots and accessory.
+- It does not create item definitions, recipes, material definitions or a new recipe registry.
+- Recipe inputs and dismantle outputs are taken from the existing shared helpers.
+
+### 5. Successful crafting transition
+- Calls the real Store hook callback with an owned, authored Borin recipe and a transaction ID.
+- Asserts exact per-material inventory count deltas matching the authored recipe.
+- Asserts exactly one new output item instance with a new instance ID.
+- Asserts the resulting inventory length equals before length minus consumed inputs plus one output.
+- Asserts gold is unchanged.
+
+### 6. Failed crafting and atomicity
+- Insufficient recipe materials: rejected; inventory and gold unchanged.
+- Invalid recipe target: rejected; inventory and gold unchanged.
+- Full 80-item inventory with insufficient recipe materials: rejected atomically.
+- Full 80-item inventory with all recipe materials: succeeds only after consuming inputs, and the resulting inventory remains at or below 80.
+- **Capacity nuance:** every authored recipe consumes at least one inventory item (the current recipes consume multiple material instances), and the Store checks capacity after consuming those inputs. Therefore a bag that starts at 80/80 but contains all required inputs is not expected to fail solely because its starting count is 80. The test verifies the actual net-capacity rule instead of inventing a pre-consumption rejection.
+
+### 7. Successful dismantle transition
+- Calls the same Store submission path with an owned equipment instance.
+- Asserts that the exact selected instance ID is removed.
+- Asserts recovered material counts match `dismantleYieldsForItem` exactly.
+- Asserts no gold mutation and no unrelated inventory count changes.
+
+### 8. Rejection, stale and duplicate instance cases
+- Non-owned target: rejected with no inventory/gold mutation.
+- Invalid target: rejected with no mutation.
+- Stale instance after a successful dismantle: rejected with no mutation.
+- Duplicate instance IDs in a save fixture: actual Store hydration keeps only one instance ID; the duplicate cannot become a second owned copy.
+- Duplicate submission/replay and transaction payload collision are exercised through the same Store callback path used by the UI.
+- The current authored content does not supply a protected equipment fixture. To exercise the Store's protection branch without adding an item, the test temporarily marks an existing Borin equipment definition as quest-bound, then separately as evidence/historical, runs the actual Store callback, and restores the original in-memory definition. These are transient test mutations only; no authored content is changed.
+
+### 9. 80-item dismantle capacity
+- Starts from an actual hydrated 80-item inventory fixture containing the selected owned equipment.
+- The helper-derived recovered materials would exceed the 80-item cap after removing the selected item.
+- Store rejects the dismantle and asserts the entire inventory and gold remain unchanged; no partial yields are appended.
+
+### 10. Transaction replay and submission identity
+- Successful transaction replay with the same ID and payload returns the recorded success without a second inventory mutation.
+- Same ID with a different payload is rejected without mutation.
+- A failed preflight does not reserve the ID, preserving retry behavior from the existing transaction guard smoke test.
+- The Store runtime test calls the public Store method used by the UI; it does not simulate physical browser double-click timing.
+
+### 11. Full repository CI
+Final workflow: [Phase 2 Validation run #52](https://github.com/csakegyroli/AIMORPG1/actions/runs/47097830400) — **SUCCESS** on final HEAD `4b88ee6fb63ffbe3b34bcc6d1a34f0b2631b73e4`.
+
+| Command | Result | Exit |
+|---|---:|---:|
+| `npm ci` | PASS | 0 |
+| `node scripts/borin-smoke.cjs` | PASS | 0 |
+| `npm test` | PASS | 0 |
+| `npm run lint` | PASS | 0 |
+| `npm run build` | PASS | 0 |
+
+The workflow also passed core gameplay/content, password-hashing, visual-assets and visual-UI smoke tests. Next.js production compilation and static page generation completed successfully. `npm ci` continues to report 5 audit findings (1 moderate, 3 high, 1 critical); no dependency audit fix was applied.
+
+### 12. Browser/UI QA and recommended next setup
+- Browser QA: **NOT RUN**.
+- No Playwright, Cypress, Vitest browser or equivalent browser test framework/configuration exists in the current branch; the repository currently has no browser automation setup.
+- UI recipe selection, disabled/pending/success/error feedback, visual inventory deltas and physical double-click behavior remain unverified in a browser.
+- Smallest maintainable recommendation: add Playwright Test as one dev dependency, one `playwright.config.ts`, and one Borin-specific browser spec; use the existing app UI and a deterministic seeded save fixture. Keep this separate from the Store runtime harness. Do not mark browser QA PASS until a browser runner actually executes it.
+
+### 13. Decisions, status and next owner gate
+- WD-09 Borin–Velka slot/role boundary remains **PENDING**.
+- Repair, durability, +1–+9 enhancement, profession mastery and a new recipe registry remain untouched and unimplemented.
+- No shared `GameClient.tsx` typing changes were made in this dispatch.
+- **FEJLESZTÉS KÉSZ:** Store callback/state-transition coverage has been added for the requested craft, dismantle, failure, protection, replay and capacity cases; all automated checks pass.
+- **VALIDÁCIÓ FÜGGŐBEN:** browser/UI QA is not run; React DOM scheduling and real UI feedback remain unverified. Full browser validation is therefore not closed.
+- **OWNER ACCEPTANCE REQUIRED:** PR #12 remains Draft. Borin is not declared fully closed until owner review accepts the Store runtime evidence and decides whether browser QA is a mandatory final gate.
+- Velka remains NOT AUTHORIZED and must not start under this dispatch.
