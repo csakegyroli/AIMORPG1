@@ -121,3 +121,52 @@ Borin célzott tesztjeinek futtatása teljes checkoutban, majd a UI és a menté
 ### Következő lépés
 
 A branchet teljes helyi checkoutban kell ellenőrizni: `node scripts/borin-smoke.cjs`, majd `npm test`, `npm run lint`, `npm run build` és böngészős craft/dismantle teszt. Borin csak ezek és projektgazdai review után zárható le; Velka implementációja addig nem indul.
+
+
+## 2026-12-03 — Borin second-wave validation
+
+- **Branch:** `workshop/phase-2-borin`
+- **Validation workflow:** `.github/workflows/phase2-validation.yml`
+- **Final validation run at this entry:** [GitHub Actions run #23](https://github.com/csakegyroli/AIMORPG1/actions/runs/47074305508)
+- **Validated commit:** `2d36a293a62cc0c896ddecf225d012458281d923`
+- **PR #12:** Open / Draft / Unmerged. No merge or rebase.
+
+### Automated results
+
+The final Phase 2 Validation run completed with **success**. Each requested command ran as a separate CI step under Node.js 22:
+
+| Command | Result | Exit |
+|---|---:|---:|
+| `npm ci` | PASS | 0 |
+| `node scripts/borin-smoke.cjs` | PASS | 0 |
+| `npm test` | PASS | 0 |
+| `npm run lint` | PASS | 0 |
+| `npm run build` | PASS | 0 |
+
+- The focused smoke test now loads the actual authored content modules rather than an empty content stub.
+- It found **12 eligible Borin recipes across all five equipment slots** in the existing authored content.
+- It exercised the shared `craftRecipeForItem` and `dismantleYieldsForItem` helpers against those actual definitions, verifying positive input/yield counts and that recipe material IDs exist.
+- It checked that protected items are excluded from Borin's catalogue, and retained the five-slot helper fixtures, quest-protection assertion, transaction replay/collision/retry checks and source-level store/UI assertions.
+- The full suite also passed core gameplay/content, password-hashing, visual-assets and visual-UI smoke tests.
+- The production build compiled and generated all static pages successfully.
+
+### Fixes required by actual execution
+
+1. The first full-suite run exposed an obsolete exact-string assertion in `scripts/smoke-test.cjs` that still expected the pre-Borin `npm test` script. Updated it to include `borin-smoke.cjs`.
+2. The first TypeScript lint run exposed implicit-any index access and an untyped palace/harbor district config union in `GameClient.tsx`. Added narrow type-safe index casts and a shared typed config shape. The subsequent lint and build passed.
+3. Expanded `borin-smoke.cjs` to load actual authored content and validate the real Borin recipe catalogue and helper yields, rather than only testing synthetic slot fixtures.
+
+### Remaining validation gaps — not accepted as complete
+
+- **Browser QA: NOT RUN.** No interactive browser session was available in this workflow.
+- The smoke test does **not** yet simulate a real game-state crafting transaction end-to-end: actual inventory input deduction, output instance creation, and before/after state assertions still require runtime integration/browser verification.
+- Dismantle helper yields are executed against actual authored equipment, but actual selected-instance removal and returned-material insertion into a live inventory are not exercised end-to-end.
+- The 80-item limit, protected/history/quest item rejection at store execution, duplicate clicks in the live UI, and success banner timing are covered by source assertions and isolated transaction-guard checks, not by a full interactive gameplay test.
+- `npm ci` reported **5 dependency audit findings** (1 moderate, 3 high, 1 critical). No automatic dependency upgrade or audit fix was applied.
+
+### Owner decisions and next gate
+
+- **WD-09 Borin–Velka slot/role boundary:** PENDING; unchanged.
+- Repair, durability, +1–+9 enhancement, profession mastery and a new recipe registry remain unimplemented and unresolved.
+- PR #12 remains Draft. Automated CI is green, but Borin is **not marked closed** until the remaining live gameplay/browser checks and owner acceptance are completed.
+- **Velka must not start** before Borin's remaining QA and owner acceptance.
