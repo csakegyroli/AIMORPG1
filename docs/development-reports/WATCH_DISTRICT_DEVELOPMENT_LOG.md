@@ -136,3 +136,13 @@ The two main-only commits modify only `docs/OUTSKIRTS_PHASE1_SHARED_ARCHITECTURE
 - After source adapters exist: authenticity/provenance/custody/independence validation, correct-case conclusion resolver, success/partial/failure states, reward idempotency, duplicate report and reload tests.
 
 **Rovan remains IN PROGRESS. Lena has not been started.**
+
+
+### CI follow-up — run results and validation fixes (2026-12-03)
+
+- **Run 47074023978** on `9ee5ad2a2d4aeb2e942e16983ee9a1ed9b7e03b1`: focused Rovan smoke failed because the new assertions referenced witness/shipment view variables before declaration. Corrected ordering in commit `9f7b7fafc12271bf68cda845112d38b0330974e7`.
+- **Run 47074078874** on `9f7b7fafc12271bf68cda845112d38b0330974e7`: focused Rovan smoke passed. Full `npm test` then exposed a stale assertion in `scripts/smoke-test.cjs` that still expected the old test script without `rovan-smoke.cjs`. Updated the expected command in commit `2f2620d2b7e8991fc787696984a422a7b47f7f87`.
+- **Run 47074219060** on `2f2620d2b7e8991fc787696984a422a7b47f7f87`: focused Rovan smoke passed and full `npm test` passed. `npm run lint` failed with existing TypeScript errors in `GameClient.tsx` at lines 413, 414, 421, 422, 677 and 678. The corresponding source expressions are also present in the inspected `main` version; they are outside the Rovan patch and were not changed. The build step was skipped because the workflow stopped after lint failure.
+- Updated the workflow so production build runs with `if: always()`, allowing its result to be collected even when the baseline type-check errors remain. A new workflow run is required for the final build result.
+
+**Current verified test status:** focused Rovan smoke PASS; full npm test PASS; TypeScript lint FAIL on pre-existing GameClient errors; production build pending a workflow run with the always-run build step.

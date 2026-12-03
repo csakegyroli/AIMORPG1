@@ -45,5 +45,6 @@ jobs:
       - name: TypeScript lint
         run: npm run lint
 
-      - name: Production build
+      - name: Production build (run even if type-check reports baseline errors)
+        if: always()
         run: npm run build
