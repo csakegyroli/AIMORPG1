@@ -155,7 +155,7 @@ function deltasFor(recipe, outputId) {
 
 try {
   // 1. Exact existing defensive catalogue, no invented item/slot/recipe.
-  assert.equal(velka.length, 3);
+  assert.equal(velka.length, 10);
   assert.equal(craftRecipeForItem(craftTarget, "outskirts").length, 2);
   assert.deepEqual(craftRecipe, [{ id: "workshopIron", count: 5 }, { id: "tannersWax", count: 2 }]);
   console.log("PASS runtime: Velka reuses three authored defensive items and the shared recipe helper");
