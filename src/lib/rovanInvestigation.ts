@@ -1,3 +1,5 @@
+import type { ShipmentState } from "./shipmentService";
+
 export const ROVAN_CASE_ID = "rovan-missing-tax-shipment";
 export const ROVAN_CASE_RUNTIME_ID = "sq-rovan-missing-tax-shipment";
 
@@ -81,6 +83,7 @@ export type RovanEvidenceRequirement = {
   detail: string;
   state: "missing" | "unverified" | "verified";
   referenceId: string | null;
+  relatedReferenceIds?: string[];
 };
 
 const ROVAN_APPROACH_REQUIREMENTS: Record<RovanApproach, RovanEvidenceRequirement[]> = {
@@ -118,6 +121,7 @@ const ROVAN_APPROACH_LABELS: Record<RovanApproach, string> = {
 /** Derives player-facing progress from existing flags without inventing evidence records. */
 export function getRovanInvestigationView(
   flags: Record<string, string | number | boolean>,
+  shipmentState?: ShipmentState,
 ): RovanInvestigationView {
   const status = flags[ROVAN_CASE_FLAG_KEYS.status];
   const rawApproach = flags[ROVAN_CASE_FLAG_KEYS.approach];
@@ -150,11 +154,60 @@ export function getRovanInvestigationView(
       evidenceReferenceState: "not_applicable", canSubmitReport: false,
     };
   }
+  let requirements = ROVAN_APPROACH_REQUIREMENTS[approach];
+  if (approach === "shipment_records") {
+    const shipment = shipmentState
+      ? Object.values(shipmentState.shipments).sort((a, b) => b.createdAt - a.createdAt)[0] ?? null
+      : null;
+    const line = shipment?.manifestLines[0] ?? null;
+    const custodyEvent = line
+      ? shipment?.custodyEvents.find(event => event.lineId === line.id) ?? null
+      : null;
+    requirements = [
+      {
+        id: "shipment_manifest_line",
+        label: "Damar-szállítmány és rakjegysor",
+        source: "Kanonikus Shipment aggregate",
+        detail: line
+          ? `Shipment: ${shipment!.id} · manifest line: ${line.id}. A rekord létezik, de nincs Rovan-ügyhöz rendelve vagy bizonyítékként hitelesítve.`
+          : "A Damar Shipment runtime-ban nem található felhasználható szállítmány és manifest sor.",
+        state: line ? "unverified" : "missing",
+        referenceId: shipment?.id ?? null,
+        relatedReferenceIds: line ? [line.id] : [],
+      },
+      {
+        id: "shipment_custody_refs",
+        label: "Szállítmányhoz tartozó custody-események",
+        source: "Shipment-scoped custody log",
+        detail: custodyEvent
+          ? `Custody event: ${custodyEvent.id} · Shipment: ${shipment!.id} · line: ${line!.id}. A hivatkozás a Damar aggregate-ből származik, de az esemény nem igazolja önmagában az ügy tényállását.`
+          : "A kiválasztott manifest sorhoz nem található custody-esemény.",
+        state: custodyEvent ? "unverified" : "missing",
+        referenceId: custodyEvent?.id ?? null,
+        relatedReferenceIds: custodyEvent && shipment && line ? [shipment.id, line.id] : [],
+      },
+      {
+        id: "vera_inspection",
+        label: "Vera vizsgálati hivatkozása",
+        source: "Vera ellenőrzési rekordja",
+        detail: "A Vera által kezelt hiteles vizsgálati rekord még nem érhető el a jelenlegi runtime-ban.",
+        state: "missing",
+        referenceId: null,
+      },
+    ];
+  }
+  const evidenceReferenceState = requirements.some(item => item.state === "verified")
+    ? "verified"
+    : requirements.some(item => item.state === "unverified")
+      ? "unverified"
+      : "missing";
   return {
     caseState: "awaiting_sources", title: "További bizonyítékokra vár",
-    detail: "A választott útvonal rögzítve van, de a jelenlegi branchben nincs bekötött Evidence-forrásadapter vagy ellenőrizhető bizonyítékhivatkozás. Ezért sem sikeres, sem részleges, sem sikertelen következtetés nem állapítható meg.",
+    detail: approach === "shipment_records" && evidenceReferenceState === "unverified"
+      ? "A Damar Shipment aggregate, manifest-line és custody hivatkozásai elérhetők. Ezek forrásrekordok, nem hitelesített bizonyítékok; Vera vizsgálati rekordja és a közös adjudication továbbra is hiányzik. Az ügy ezért nem zárható le."
+      : "A választott útvonal rögzítve van, de nem áll rendelkezésre minden szükséges, ellenőrizhető forráshivatkozás. Ezért sem sikeres, sem részleges, sem sikertelen következtetés nem állapítható meg.",
     approach, approachLabel: ROVAN_APPROACH_LABELS[approach],
-    requirements: ROVAN_APPROACH_REQUIREMENTS[approach],
-    evidenceReferenceState: "missing", canSubmitReport: false,
+    requirements,
+    evidenceReferenceState, canSubmitReport: false,
   };
 }
