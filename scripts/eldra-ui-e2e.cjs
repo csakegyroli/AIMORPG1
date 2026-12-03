@@ -102,8 +102,16 @@ async function main() {
   await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
   await page.locator("nav.nav-list").waitFor({ state: "visible", timeout: 30000 });
 
-  // Fix the in-game clock after hydration. It advances with performance time,
-  // so the UI's one-second duplicate-transaction window remains meaningful.
+  // A fresh player session opens the authored prologue overlay; close it as a
+  // player would before interacting with the map behind it. This click also
+  // confirms React hydration before the test clock is overridden.
+  await delay(1200);
+  const prologueContinue = page.locator(".prologue-backdrop .prologue-footer button");
+  if (await prologueContinue.count()) await prologueContinue.click();
+  await page.locator(".prologue-backdrop").waitFor({ state: "hidden" }).catch(() => {});
+
+  // Fix the in-game clock only after the first real hydrated interaction. It
+  // advances with performance time so the one-second transaction window works.
   await page.evaluate(() => {
     const fixedBase = Date.UTC(2026, 7, 13, 6, 0, 0); // 12:00 in-world; Eldra is present.
     const performanceBase = performance.now();
@@ -119,11 +127,6 @@ async function main() {
     observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
   });
   await delay(1200);
-  // A fresh player session opens the authored prologue overlay; close it as a
-  // player would before interacting with the map behind it.
-  const prologueContinue = page.locator(".prologue-backdrop .prologue-footer button");
-  if (await prologueContinue.count()) await prologueContinue.click();
-  await page.locator(".prologue-backdrop").waitFor({ state: "hidden" }).catch(() => {});
 
   // The default current region is Outskirts. Open the map's current location,
   // enter Old Edge, and open Eldra's real local NPC modal.
