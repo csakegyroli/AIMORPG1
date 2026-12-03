@@ -42,6 +42,7 @@ assert.match(ui, /getAvailableDialogueTopics\(miriNetworkContext, source\.id/, "
 assert.match(ui, /game\.speakNpc\(source\.id/, "Cross-check must use existing NPC dialogue runtime");
 assert.match(ui, /NPC_STORIES\[source\.id\]\?\.secret/, "Displayed source facts must come from authored NPC story data");
 assert.match(ui, /Rovan: külön őrségi szál, nem megerősítő forrás/, "Rovan must not be misrepresented as confirming the coin lead");
+assert.match(ui, /Ellentmondó forrás: a jelenlegi mentésben nincs ilyen rögzítve/, "No unsupported contradictory source may be invented");
 assert.match(ui, /feedback:protect/);
 assert.match(ui, /feedback:disclose/);
 assert.match(ui, /10\/20\/30 aranyas árak csak javaslatként/, "Unapproved proposed prices must not be charged");
