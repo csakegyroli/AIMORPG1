@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   validate:
-    name: Rovan and project validation
+    name: Lena, Rovan and project validation
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -38,6 +38,9 @@ jobs:
 
       - name: Focused Rovan smoke test
         run: node scripts/rovan-smoke.cjs
+
+      - name: Focused Lena document runtime and UI contract tests
+        run: node scripts/lena-document-runtime.cjs && node scripts/lena-document-ui-e2e.cjs
 
       - name: Full test suite
         run: npm test

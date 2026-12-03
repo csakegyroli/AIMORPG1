@@ -1,0 +1,10 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const root = path.join(__dirname,"..");
+const ui = fs.readFileSync(path.join(root,"src/components/LenaDocumentRegistry.tsx"),"utf8");
+const gameClient = fs.readFileSync(path.join(root,"src/components/GameClient.tsx"),"utf8");
+for (const text of ["Kibocsátó","Eredet","Forrás","Custody","Pecsét/azonosító","Összehasonlítás Lenával","Hitelesített","Elutasított","Nem eldönthető"]) assert.ok(ui.includes(text), "Missing Lena UI element: "+text);
+assert.match(gameClient,/LenaDocumentRegistry game=\{game\} notify=\{notify\}/);
+assert.match(ui,/game\.useNpcFunction\("lena", "fn-lena"/);
+console.log("Lena document UI contract smoke passed. (Static component contract; not a real-browser E2E run.)");
