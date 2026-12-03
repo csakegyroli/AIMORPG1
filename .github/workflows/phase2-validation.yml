@@ -15,7 +15,7 @@ permissions:
 jobs:
   validate:
     name: Store runtime and project validation
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -33,10 +33,12 @@ jobs:
       - name: Install Chromium browser test runner
         if: success()
         run: |
-          npm install --no-save --no-package-lock playwright@1.57.0
-          npx playwright install --with-deps chromium
+          npm install --prefix /tmp/eldra-playwright --no-save --no-package-lock playwright@1.57.0
+          /tmp/eldra-playwright/node_modules/.bin/playwright install --with-deps chromium
       - name: Eldra player-facing Chromium E2E
         if: success()
+        env:
+          NODE_PATH: /tmp/eldra-playwright/node_modules
         run: node scripts/eldra-ui-e2e.cjs
       - name: TypeScript validation
         if: always()
