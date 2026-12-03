@@ -7,6 +7,7 @@ on:
   pull_request:
     branches:
       - main
+      - workshop/phase-2-borin
     paths:
       - "src/**"
       - "scripts/**"
@@ -46,6 +47,10 @@ jobs:
       - name: Focused Borin smoke test
         run: node scripts/borin-smoke.cjs
 
+      - name: Focused Velka Store runtime
+        if: github.ref == 'refs/heads/workshop/phase-2-velka'
+        run: npm run test:velka:runtime
+
       - name: Full test suite
         run: npm test
 
@@ -61,6 +66,13 @@ jobs:
         env:
           NODE_PATH: /tmp/borin-playwright/node_modules
         run: node scripts/borin-ui-e2e.cjs
+
+      - name: Velka player-facing Chromium E2E
+        if: success() && github.ref == 'refs/heads/workshop/phase-2-velka'
+        timeout-minutes: 8
+        env:
+          NODE_PATH: /tmp/borin-playwright/node_modules
+        run: npm run test:velka:e2e
 
       - name: TypeScript lint
         run: npm run lint
