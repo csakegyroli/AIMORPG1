@@ -158,7 +158,7 @@ try {
   assert.equal(velka.length, 10);
   assert.equal(craftRecipeForItem(craftTarget, "outskirts").length, 2);
   assert.deepEqual(craftRecipe, [{ id: "workshopIron", count: 5 }, { id: "tannersWax", count: 2 }]);
-  console.log("PASS runtime: Velka reuses three authored defensive items and the shared recipe helper");
+  console.log("PASS runtime: Velka reuses ten authored defensive items and the shared recipe helper");
 
   // 2. Successful armor craft: exact input consumption, one new item instance, no gold cost.
   {
