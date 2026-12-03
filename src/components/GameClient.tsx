@@ -775,7 +775,7 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
     setForgePreparedTarget(null);
     setForgeResult(null);
     setPendingForgeAction(null);
-    forgeTransactionId.current = "borin-forge-" + npc.id + "-" + Date.now() + "-" + Math.random().toString(36).slice(2,10);
+    forgeTransactionId.current = "workshop-forge-" + npc.id + "-" + Date.now() + "-" + Math.random().toString(36).slice(2,10);
   };
   const runForgeTarget = () => {
     if (!forgeTarget) { const message = "Előbb válassz ki egy műveletet."; setForgeResult({success:false,message}); notify(message); return; }
@@ -791,8 +791,8 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
     forgeTransactionId.current = transactionId;
     const result = game.useNpcFunction(npc.id, fn.id, forgeTarget, transactionId);
     if (!isWorkshopForgeNpc) { notify(result.message); if (result.success) setForgeTarget(""); return; }
-    if (!result.success) { setForgeResult({success:false,message:result.message}); notify(result.message); }
-    else setForgeResult(null);
+    if (!result.success) { setForgeResult({success:false,message:result.message}); notify(result.message); return; }
+    setForgeResult(null);
     setPendingForgeAction({kind:isCraft ? "craft" : "dismantle",targetId:forgeTarget,beforeInventory:game.inventory,requirements,outputItemId:selectedItemId,message:result.message});
   };
   useEffect(()=>{
