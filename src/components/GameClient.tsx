@@ -764,6 +764,7 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
   const [open, setOpen] = useState(false);
   const [forgeTarget, setForgeTarget] = useState<string>("");
   const [forgePreparedTarget, setForgePreparedTarget] = useState<string | null>(null);
+  // Borin and Velka share this panel and Store transaction path; Velka adds only its fitting gate.
   const isWorkshopForgeNpc = npc.id === "garran" || npc.id === "velka";
   const [shopItem, setShopItem] = useState<string|null>(null);
   const [restHours, setRestHours] = useState(1);
