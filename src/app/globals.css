@@ -1686,3 +1686,15 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .capital-world-hero-seal .eye-entity--compact{width:60px;height:40px;}
 }
 @media(prefers-reduced-motion:reduce){.eye-entity-gaze{transition:none!important;transform:translate(-50%,-50%)!important}.eye-entity-pupil{box-shadow:none!important}}
+
+/* Damar Shipment workbench */
+.shipment-workbench{display:grid;gap:1rem;margin-top:1rem;padding:1rem;border:1px solid rgba(193,158,105,.24);border-radius:16px;background:rgba(20,25,29,.72)}
+.shipment-action-controls{display:flex;align-items:end;flex-wrap:wrap;gap:.75rem;padding:.85rem;border:1px solid rgba(255,255,255,.09);border-radius:12px;background:rgba(0,0,0,.16)}
+.shipment-action-controls label{display:grid;gap:.35rem;min-width:130px;color:#c9c1b4;font-size:.78rem}
+.shipment-action-controls input,.shipment-action-controls select{min-height:40px;padding:.5rem .65rem;border:1px solid rgba(205,174,126,.3);border-radius:8px;background:#171d21;color:#f2eee7}
+.shipment-event-list{display:grid;gap:.55rem;max-height:300px;overflow:auto}
+.shipment-event-list article{display:grid;gap:.25rem;padding:.7rem .8rem;border:1px solid rgba(255,255,255,.08);border-radius:9px;background:rgba(255,255,255,.025)}
+.shipment-event-list article strong{color:#d8b77d;text-transform:uppercase;font-size:.75rem;letter-spacing:.06em}
+.shipment-event-list article span{color:#e8e1d6;font-size:.86rem}
+.shipment-event-list article small{color:#9e9a91;overflow-wrap:anywhere}
+@media(max-width:640px){.shipment-action-controls{align-items:stretch;flex-direction:column}.shipment-action-controls label{width:100%}.shipment-action-controls button{width:100%}}
