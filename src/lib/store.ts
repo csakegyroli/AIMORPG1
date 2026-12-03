@@ -14,6 +14,7 @@ import { applyShipmentLineAction, createEmptyShipmentState, createInitialShipmen
 import { eyeIdentityObservation, eyeQuestObservation, eyeRelationshipObservation, eyeTravelObservation } from "./eye";
 import { createInitialNarrativeState, recordDynamicEvent, sanitizeNarrativeState, syncNarrativeDirector, buildNarrativeContext, tickNarrativeRuntime, buildDialogueContext, getAvailableDialogueTopics, markDialogueTopicSeen, activateSideQuest, resolveSideQuestRuntime, evaluateSideQuestChoice, type NarrativeState } from "./narrative";
 import { ROVAN_CASE_ID, ROVAN_CASE_RUNTIME_ID, resolveRovanInvestigationAction } from "./rovanInvestigation";
+import { createInitialDocumentRegistryState, normalizeDocumentRegistryState, evaluateDocumentAuthenticity } from "./documentRegistry";
 
 const SAVE_KEY = "aimorpg-final-demo-v1-29";
 const LEGACY_SAVE_KEYS: string[] = ["aimorpg-final-demo-v1-28","aimorpg-final-demo-v1-25-2","aimorpg-final-demo-v1-26","aimorpg-final-demo-v1-27"];
@@ -51,7 +52,7 @@ function addActivityMemory(state: GameData, title: string, text: string, tag: st
 function freshState() {
   const equipment = { weapon: makeInventoryItem("militiaBlade"), shield: null, armor: makeInventoryItem("paddedArmor"), accessory: null, boots: makeInventoryItem("travelerBoots") } as Record<EquipmentSlot, InventoryItem | null>;
   return {
-    initialized: true, saveVersion: 7, shipments: createInitialShipmentState(ITEMS.map(item => item.id)), name: "Kalandor", avatarId: "vagabond" as AvatarId, level: 12, xp: 280, gold: 12540, diamonds: 87, developmentPoints: 6,
+    initialized: true, saveVersion: 7, documentRegistryState: createInitialDocumentRegistryState(), shipments: createInitialShipmentState(ITEMS.map(item => item.id)), name: "Kalandor", avatarId: "vagabond" as AvatarId, level: 12, xp: 280, gold: 12540, diamonds: 87, developmentPoints: 6,
     currentRegion: "outskirts" as RegionId, mainQuestFollowing: false, followedChapter: null as number | null, trackedQuestId: null as QuestId | null, trackedSideQuestId: null as string | null, baseStats: { ...INITIAL_STATS },
     identity: createInitialPlayerIdentity(),
     narrativeState: createInitialNarrativeState(),
@@ -244,6 +245,7 @@ function loadInitial(): GameData {
     return {
       ...base,
       saveVersion: 7,
+      documentRegistryState: normalizeDocumentRegistryState(parsed.documentRegistryState),
       shipments: parsed.saveVersion === 6 || typeof parsed.saveVersion !== "number" || parsed.saveVersion < 7 ? createEmptyShipmentState() : normalizeShipmentState(parsed.shipments, ITEMS.map(item => item.id)),
       name,
       avatarId,
@@ -688,6 +690,32 @@ export function useGameStore(): GameState {
         const memory=addMemory({kind:"quest",title:"Rovan nyomozása",text:outcome.message,npcId:"rovan",region:"outskirts",district:"watch",tags:["watch","rovan","optional-case","investigation",outcome.code],importance:2,at:stamp()});
         next={...s,narrativeState,worldMemories:[memory,...s.worldMemories].slice(0,160),journal:[entry("quest","Rovan nyomozása",outcome.message),...s.journal].slice(0,80),gmMessages:[gm("Őrségi ügyirat",outcome.message,"personal"),...s.gmMessages].slice(0,20)};
         result={success:true,message:outcome.message};
+        return next;
+      }
+      if(npcId==="lena" && fn.id==="fn-lena"){
+        const parts = targetId?.split(":") ?? [];
+        if(parts[0] !== "lena" || parts[1] !== "verify" || !parts[2]){
+          result={success:false,message:"Válassz egy regiszterbe vett iratot, majd hasonlítsd össze a példány adatait."};
+          return s;
+        }
+        let observedIssuer="", observedOrigin="", observedSeal="";
+        try {
+          observedIssuer=decodeURIComponent(parts[3] ?? "");
+          observedOrigin=decodeURIComponent(parts[4] ?? "");
+          observedSeal=decodeURIComponent(parts[5] ?? "");
+        } catch {
+          result={success:false,message:"A megadott összehasonlítási adatok hibásan kódoltak."};
+          return s;
+        }
+        const verification=evaluateDocumentAuthenticity({documentId:parts[2],observedIssuer,observedOrigin,observedSeal});
+        if(verification.documentId !== parts[2]){
+          result={success:false,message:"Ismeretlen dokumentumazonosító."};
+          return s;
+        }
+        const documentRegistryState={...s.documentRegistryState,verifications:{...s.documentRegistryState.verifications,[verification.documentId]:verification}};
+        const memory=addMemory({kind:"world",title:"Dokumentum-összehasonlítás",text:`Lena Varr: ${verification.documentId} — ${verification.status}. ${verification.reason}`,npcId:"lena",region:"outskirts",district:"watch",tags:["lena","document-registry","authenticity",verification.status],importance:2,at:stamp()});
+        next={...s,documentRegistryState,worldMemories:[memory,...s.worldMemories].slice(0,160),journal:[entry("system","Dokumentum-összehasonlítás",verification.reason),...s.journal].slice(0,80)};
+        result={success:true,message:`${verification.status==="verified"?"Hitelesített":verification.status==="rejected"?"Elutasított": "Nem eldönthető"}: ${verification.reason}`};
         return next;
       }
       switch(fn.kind){
