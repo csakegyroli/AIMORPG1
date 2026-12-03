@@ -419,7 +419,7 @@ function questRequirementLabel(game: GameState, req: any){
   if(req.gold) return `Arany ${game.gold}/${req.gold}`;
   if(req.reputation) return `Hírnév ${getReputation(game)}/${req.reputation}`;
   if(req.stat){ const effective=questEffectiveStats(game); return `${STAT_DEFINITIONS.find(s=>s.id===req.stat)?.label ?? req.stat} ${effective[req.stat as keyof ReturnType<typeof questEffectiveStats>] ?? 0}/${req.statMin ?? 0}`; }
-  if(req.npcId) return `${NPCS.find(n=>n.id===req.npcId)?.name ?? req.npcId} ${game.relationships[req.npcId] ?? 0}/${req.relationMin ?? 0}`;
+  if(req.npcId) return `${NPCS.find(n=>n.id===req.npcId)?.name ?? req.npcId} ${game.relationships[req.npcId as keyof GameState["relationships"]] ?? 0}/${req.relationMin ?? 0}`;
   return req.label;
 }
 
