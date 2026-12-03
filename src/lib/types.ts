@@ -103,3 +103,35 @@ export type CanonCalendarEvent = { id:string; title:string; dayOfYear:number; du
 export type RewardRollState = { sourceId: string; roll: number; lootRoll: number; rarity: ItemRarity | null; itemId: ItemId | null; gold: number; diamonds: number; xp: number; seed: string };
 export type JournalEntry = { id: string; kind: "quest" | "market" | "world" | "gm" | "system"; title: string; text: string; at: string };
 export type GmMessage = { id: string; title: string; body: string; tone: "warning" | "world" | "personal"; seen: boolean; at: string };
+
+
+export type SivenExpeditionRouteId = "sealed-gate" | "weathered-wall" | "silent-well";
+export type SivenExpeditionStatus = "active" | "success" | "partial" | "retreated" | "failed";
+export type SivenExpeditionDecision = {
+  obstacleId: string;
+  choiceId: string;
+  stat: StatId;
+  score: number;
+  difficulty: number;
+  success: boolean;
+  usedSupply: boolean;
+};
+export type SivenExpeditionRun = {
+  id: string;
+  startedAt: string;
+  routeId: SivenExpeditionRouteId;
+  selectedGear: InventoryItem[];
+  selectedSupplyInstanceId: string | null;
+  obstacleIndex: number;
+  resolvedObstacleIds: string[];
+  decisions: SivenExpeditionDecision[];
+  status: SivenExpeditionStatus;
+  rewardGold: number;
+  rewardClaimed: boolean;
+  discoveryText: string;
+};
+export type SivenExpeditionState = {
+  current: SivenExpeditionRun | null;
+  history: SivenExpeditionRun[];
+  processedRequestIds: string[];
+};
