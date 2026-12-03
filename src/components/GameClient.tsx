@@ -755,6 +755,36 @@ function LockedRegionModal({ game, regionId, onClose }: { game: GameState; regio
   </div>;
 }
 
+const ZORA_PENDING_ACTIONS_KEY = "aimorpg-zora-pending-actions-v1";
+type ZoraPendingAction = { itemId:string; actionId:string };
+function getZoraPurchaseActionId(itemId:string): string | null {
+  try {
+    const raw = window.localStorage.getItem(ZORA_PENDING_ACTIONS_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    const entries: ZoraPendingAction[] = parsed && typeof parsed === "object" && (parsed as {version?:number}).version === 1 && Array.isArray((parsed as {entries?:unknown[]}).entries)
+      ? (parsed as {entries:unknown[]}).entries.filter((entry): entry is ZoraPendingAction => !!entry && typeof entry === "object" && typeof (entry as ZoraPendingAction).itemId === "string" && typeof (entry as ZoraPendingAction).actionId === "string" && (entry as ZoraPendingAction).actionId.length >= 8).slice(-16)
+      : [];
+    const existing = entries.find(entry => entry.itemId === itemId);
+    if (existing) return existing.actionId;
+    const actionId = `zora-${typeof window.crypto?.randomUUID === "function" ? window.crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
+    window.localStorage.setItem(ZORA_PENDING_ACTIONS_KEY, JSON.stringify({version:1,entries:[...entries,{itemId,actionId}].slice(-16)}));
+    return actionId;
+  } catch {
+    return null;
+  }
+}
+function clearZoraPurchaseActionId(itemId:string, actionId:string) {
+  try {
+    const raw = window.localStorage.getItem(ZORA_PENDING_ACTIONS_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    if (!parsed || typeof parsed !== "object" || (parsed as {version?:number}).version !== 1 || !Array.isArray((parsed as {entries?:unknown[]}).entries)) return;
+    const entries = (parsed as {entries:unknown[]}).entries.filter((entry) => !entry || typeof entry !== "object" || (entry as ZoraPendingAction).itemId !== itemId || (entry as ZoraPendingAction).actionId !== actionId);
+    window.localStorage.setItem(ZORA_PENDING_ACTIONS_KEY, JSON.stringify({version:1,entries}));
+  } catch {
+    // The Store's persistent receipt remains the authoritative client-side replay guard.
+  }
+}
+
 function safeItemSourceLabel(item: ItemDefinition){ return item.origin ?? (item.regions?.length ? item.regions.join(", ") : "Ismeretlen eredet"); }
 
 function NpcFunctionPanel({ game, npc, notify, onSpeak }: { game: GameState; npc: typeof NPCS[number]; notify:(t:string)=>void; onSpeak?:()=>void }) {
@@ -765,6 +795,8 @@ function NpcFunctionPanel({ game, npc, notify, onSpeak }: { game: GameState; npc
   const [forgeTarget, setForgeTarget] = useState<string>("");
   const [shopItem, setShopItem] = useState<string|null>(null);
   const [restHours, setRestHours] = useState(1);
+  const [zoraPurchasePending, setZoraPurchasePending] = useState(false);
+  const zoraPurchasePendingRef = useRef(false);
   const availableTargets = game.inventory.filter(inv=>Boolean(getItem(inv.itemId).slot));
   const regionItems = regionalMarketItems(npc.region).filter(item => isMarketEligible(item));
   const shopItems = (fn.itemIds?.length ? fn.itemIds.map(id=>getItem(id)).filter(Boolean) : regionItems).filter(item=>npc.id!=="zora" || (isMarketEligible(item) && itemAvailableInRegion(item,npc.region)));
@@ -796,7 +828,18 @@ function NpcFunctionPanel({ game, npc, notify, onSpeak }: { game: GameState; npc
       {["trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket"].includes(fn.kind)&&<>
         <div className="function-section-head"><div><span>HELYI KÉSZLET</span><strong>Válassz tárgyat</strong></div><small>{REGIONAL_MARKET_NAMES[npc.region]}</small></div>
         <div className="function-item-grid">{shopItems.map(item=><button key={item.id} className={`function-item-card ${shopItem===item.id?"selected":""}`} onClick={()=>setShopItem(item.id)}><span className="function-item-icon"><ItemArtwork itemId={item.id} fallback={item.icon} /></span><b>{item.name}</b><small>{ITEM_CATEGORY_LABELS[itemCategory(item)] ?? itemCategory(item)} · {item.rarity}</small><strong>{Math.round(shopPrice(item))} arany</strong>{npc.id==="zora"&&<small>Piaci kereslet: {game.marketDemand[item.id]??0}</small>}</button>)}</div>
-        {activeShop&&<div className="function-item-detail"><div className="function-item-icon big"><ItemArtwork itemId={activeShop.id} fallback={activeShop.icon} /></div><div><span>{ITEM_CATEGORY_LABELS[itemCategory(activeShop)] ?? itemCategory(activeShop)} · {activeShop.rarity}</span><h4>{activeShop.name}</h4><p>{activeShop.description}</p><small>{safeItemSourceLabel(activeShop)}{npc.id==="zora"?" · Piaci kereslet: "+(game.marketDemand[activeShop.id]??0)+" · Készlet: katalógusban szerepel, darabszám nem követett":""}</small></div><button className="gold-button" disabled={Boolean(zoraPurchaseBlockReason)} onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id,`buy:${activeShop.id}`);notify(r.message)}}>{zoraPurchaseBlockReason ?? `Megveszem · ${Math.round(shopPrice(activeShop))} arany`}</button></div>}
+        {activeShop&&<div className="function-item-detail"><div className="function-item-icon big"><ItemArtwork itemId={activeShop.id} fallback={activeShop.icon} /></div><div><span>{ITEM_CATEGORY_LABELS[itemCategory(activeShop)] ?? itemCategory(activeShop)} · {activeShop.rarity}</span><h4>{activeShop.name}</h4><p>{activeShop.description}</p><small>{safeItemSourceLabel(activeShop)}{npc.id==="zora"?" · Piaci kereslet: "+(game.marketDemand[activeShop.id]??0)+" · Készlet: katalógusban szerepel, darabszám nem követett":""}</small></div><button className="gold-button" disabled={Boolean(zoraPurchaseBlockReason)||zoraPurchasePending} onClick={()=>{
+          if(npc.id!=="zora"){const r=game.useNpcFunction(npc.id,fn.id,`buy:${activeShop.id}`);notify(r.message);return;}
+          if(zoraPurchasePendingRef.current)return;
+          const actionId=getZoraPurchaseActionId(activeShop.id);
+          if(!actionId){notify("A vásárlási műveletazonosítót nem sikerült biztonságosan menteni.");return;}
+          zoraPurchasePendingRef.current=true;setZoraPurchasePending(true);
+          try{
+            const r=game.useNpcFunction(npc.id,fn.id,`buy:${activeShop.id}`,actionId);
+            notify(r.message);
+            if(r.success)clearZoraPurchaseActionId(activeShop.id,actionId);
+          }finally{zoraPurchasePendingRef.current=false;setZoraPurchasePending(false);}
+        }}>{zoraPurchaseBlockReason ?? (zoraPurchasePending?"Vásárlás folyamatban…":`Megveszem · ${Math.round(shopPrice(activeShop))} arany`)}</button></div>}
       </>}
       {fn.kind==="alchemy"&&<>
         <div className="function-section-head"><div><span>ALKÍMIAI MŰHELY</span><strong>Válassz főzetet vagy alapanyagot</strong></div><small>Az időleges hatások nem halmozhatók.</small></div>
