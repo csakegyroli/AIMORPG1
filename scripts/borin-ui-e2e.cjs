@@ -154,8 +154,9 @@ async function main() {
   await craftButton.click();
   await page.waitForFunction(() => window.__borinPendingDisabledObserved === true, null, { timeout: 5000 })
     .catch(() => {});
-  await waitForState(page, state => state.inventory.length !== beforeCraft.inventory.length
-    && state.inventory.some(item => !beforeCraft.inventory.some(old => old.instanceId === item.instanceId)), "crafted output instance and material consumption");
+  await waitForState(page, (state, beforeInventory) => state.inventory.length !== beforeInventory.length
+    && state.inventory.some(item => !beforeInventory.some(old => old.instanceId === item.instanceId)),
+    "crafted output instance and material consumption", beforeCraft.inventory);
   const afterCraft = await readState(page);
   const craftedInstances = afterCraft.inventory.filter(item => !beforeCraft.inventory.some(old => old.instanceId === item.instanceId));
   assert.equal(craftedInstances.length, 1, "Craft must create exactly one new authored output instance");
@@ -182,8 +183,8 @@ async function main() {
   const selectedShield = beforeDismantle.inventory.find(item => item.itemId === "oakShield");
   assert.ok(selectedShield, "The selected shield must be an owned inventory instance");
   await dismantleButton.click();
-  await waitForState(page, state => !state.inventory.some(item => item.instanceId === selectedShield.instanceId),
-    "selected shield removal");
+  await waitForState(page, (state, selectedInstanceId) => !state.inventory.some(item => item.instanceId === selectedInstanceId),
+    "selected shield removal", selectedShield.instanceId);
   const afterDismantle = await readState(page);
   assert.ok(!afterDismantle.inventory.some(item => item.instanceId === selectedShield.instanceId),
     "Dismantle must remove the exact selected instance");
