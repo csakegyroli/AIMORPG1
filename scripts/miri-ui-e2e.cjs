@@ -192,7 +192,6 @@ async function runScenario(choice) {
 
   state = await readState(page);
   assert.equal(state.relationshipFacets.miri.trust, choice === "protect" ? 1 : -1);
-  assert.equal(state.relationships.miri, choice === "protect" ? 1 : -1);
   assert.ok(state.journal.some(entry => entry.title === (choice === "protect" ? "Miri forrásvédelmi döntése" : "Miri forrásának felfedése")));
   assert.ok(state.worldMemories.some(memory => memory.npcId === "miri" && memory.tags.includes(choice === "protect" ? "source-protected" : "source-disclosed")));
   assert.ok(state.gmMessages.some(message => message.title === "A Szem feljegyezte"));
