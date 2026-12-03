@@ -410,15 +410,15 @@ function questRequirementSatisfied(game: GameState, req: any){
   if(req.itemId) return questItemCount(game,req.itemId) >= (req.count ?? 1);
   if(req.gold) return game.gold >= req.gold;
   if(req.reputation) return getReputation(game) >= req.reputation;
-  if(req.stat) return (questEffectiveStats(game)[req.stat] ?? 0) >= (req.statMin ?? 0);
-  if(req.npcId) return (game.relationships[req.npcId] ?? 0) >= (req.relationMin ?? 0);
+  if(req.stat) return (questEffectiveStats(game)[req.stat as keyof ReturnType<typeof questEffectiveStats>] ?? 0) >= (req.statMin ?? 0);
+  if(req.npcId) return (game.relationships[req.npcId as keyof GameState["relationships"]] ?? 0) >= (req.relationMin ?? 0);
   return true;
 }
 function questRequirementLabel(game: GameState, req: any){
   if(req.itemId){ const item=getItem(req.itemId); const have=questItemCount(game,req.itemId); return `${item.name} ${Math.min(have,req.count??1)}/${req.count??1}`; }
   if(req.gold) return `Arany ${game.gold}/${req.gold}`;
   if(req.reputation) return `Hírnév ${getReputation(game)}/${req.reputation}`;
-  if(req.stat){ const effective=questEffectiveStats(game); return `${STAT_DEFINITIONS.find(s=>s.id===req.stat)?.label ?? req.stat} ${effective[req.stat] ?? 0}/${req.statMin ?? 0}`; }
+  if(req.stat){ const effective=questEffectiveStats(game); return `${STAT_DEFINITIONS.find(s=>s.id===req.stat)?.label ?? req.stat} ${effective[req.stat as keyof ReturnType<typeof questEffectiveStats>] ?? 0}/${req.statMin ?? 0}`; }
   if(req.npcId) return `${NPCS.find(n=>n.id===req.npcId)?.name ?? req.npcId} ${game.relationships[req.npcId] ?? 0}/${req.relationMin ?? 0}`;
   return req.label;
 }
