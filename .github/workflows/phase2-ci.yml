@@ -34,6 +34,10 @@ jobs:
         id: install
         run: npm ci
 
+      - name: Run Alma inn smoke test directly
+        if: ${{ always() && steps.install.outcome == 'success' }}
+        run: node scripts/alma-inn-smoke.cjs
+
       - name: Run test suite (includes Alma inn smoke test)
         if: ${{ always() && steps.install.outcome == 'success' }}
         run: npm test
