@@ -635,8 +635,12 @@ export function useGameStore(): GameState {
             if(active){result={success:false,message:"Ezen a tárgyon már aktív alkímiai erősítés van."};return s;}
             const infusionIndex=next.inventory.findIndex(inv=>inv.itemId==="runeInfusion");
             if(infusionIndex<0){result={success:false,message:"Nincs nálad Rúnás erősítő oldat. Előbb vásárolj egyet Eldrától."};return s;}
-            const buff:TemporaryItemBuff={instanceId,stat:"strength",amount:1,expiresAt:Date.now()+30*60*1000,source:"Rúnás erősítő oldat"};
-            next={...next,temporaryItemBuffs:next.temporaryItemBuffs.filter(b=>b.instanceId!==instanceId).concat(buff),inventory:next.inventory.filter((_,i)=>i!==infusionIndex)}; used(); result={success:true,message:"A felszerelt tárgy 30 percre +1 Erő bónuszt kapott. Az erősítő oldat elfogyott, a hatás nem halmozható."}; break;
+            const infusionItem=itemById("runeInfusion");
+            const infusionHours=Math.max(1,infusionItem?.effects?.tempHours??1);
+            const infusionAmount=infusionItem?.effects?.tempItemAmount??1;
+            const infusionStat=infusionItem?.effects?.tempItemStat??"strength";
+            const buff:TemporaryItemBuff={instanceId,stat:infusionStat,amount:infusionAmount,expiresAt:Date.now()+infusionHours*60*60*1000,source:"Rúnás erősítő oldat"};
+            next={...next,temporaryItemBuffs:next.temporaryItemBuffs.filter(b=>b.instanceId!==instanceId).concat(buff),inventory:next.inventory.filter((_,i)=>i!==infusionIndex)}; used(); result={success:true,message:`A felszerelt tárgy ${infusionHours} órára +${buff.amount} Erő bónuszt kapott. Az erősítő oldat elfogyott, a hatás nem halmozható.`}; break;
           }
           const itemId=targetId?.startsWith("buy:")?targetId.slice(4):undefined; const item=itemId?itemById(itemId):undefined;
           if(!item || !fn.itemIds?.includes(item.id)){result={success:false,message:"Válassz egy alkímiai tárgyat."};return s;}
