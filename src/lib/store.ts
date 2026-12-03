@@ -7,9 +7,10 @@ import { rollReward, explainRewardRoll, nextRewardPity, type RewardPityState, ty
 import { getWorldTime } from "./worldTime";
 import { craftRecipeForItem, dismantleYieldsForItem } from "./itemSystem";
 import { isMarketEligible, isSellable, itemAvailableInRegion, itemLegalStatus, itemSourceLabel, itemCategory } from "./itemSystem";
-import type { AvatarId, EquipmentSlot, GmMessage, InventoryItem, ItemId, JournalEntry, NpcId, QuestChoice, QuestDefinition, QuestId, QuestStatus, RegionId, ReputationBreakdown, Stats, TemporaryItemBuff, TemporaryStatBuff, StatId } from "./types";
+import type { AvatarId, EquipmentSlot, GmMessage, InventoryItem, ItemId, JournalEntry, NpcId, QuestChoice, QuestDefinition, QuestId, QuestStatus, RegionId, ReputationBreakdown, Stats, TemporaryItemBuff, TemporaryStatBuff, StatId, HavelGameMode } from "./types";
 import { addMemory, applyFacetDelta, createFacetDelta, createInitialNpcRuntime, createInitialPlayerIdentity, createInitialRelationshipFacets, identityDeltaForChoice, mergeIdentity, relationshipAggregate, stateForRelationship, npcIsPresent as npcRuntimePresent, type NpcRuntimeMap, type PlayerIdentityState, type RelationshipFacetMap, type WorldMemory } from "./simulation";
 import { deriveRegionAccess } from "./campaign";
+import { HAVEL_EMPTY_STATE, sanitizeHavelCardGame, startHavelCardGame as createHavelCardGame, startNextHavelMatch as createNextHavelMatch, playHavelCard as applyHavelCard, advanceHavelTrick as applyHavelTrick } from "./havelCardGame";
 import { eyeIdentityObservation, eyeQuestObservation, eyeRelationshipObservation, eyeTravelObservation } from "./eye";
 import { createInitialNarrativeState, recordDynamicEvent, sanitizeNarrativeState, syncNarrativeDirector, buildNarrativeContext, tickNarrativeRuntime, buildDialogueContext, getAvailableDialogueTopics, markDialogueTopicSeen, activateSideQuest, resolveSideQuestRuntime, evaluateSideQuestChoice, type NarrativeState } from "./narrative";
 
@@ -50,6 +51,7 @@ function freshState() {
   const equipment = { weapon: makeInventoryItem("militiaBlade"), shield: null, armor: makeInventoryItem("paddedArmor"), accessory: null, boots: makeInventoryItem("travelerBoots") } as Record<EquipmentSlot, InventoryItem | null>;
   return {
     initialized: true, saveVersion: 6, name: "Kalandor", avatarId: "vagabond" as AvatarId, level: 12, xp: 280, gold: 12540, diamonds: 87, developmentPoints: 6,
+    havelCardGame: HAVEL_EMPTY_STATE,
     currentRegion: "outskirts" as RegionId, mainQuestFollowing: false, followedChapter: null as number | null, trackedQuestId: null as QuestId | null, trackedSideQuestId: null as string | null, baseStats: { ...INITIAL_STATS },
     identity: createInitialPlayerIdentity(),
     narrativeState: createInitialNarrativeState(),
@@ -71,6 +73,10 @@ function freshState() {
 export type GameData = ReturnType<typeof freshState>;
 export type GameState = GameData & {
   consumeItem: (instanceId: string) => { success: boolean; message: string }; rest: () => { success: boolean; message: string }; takeDamage: (amount: number, reason?: string) => { success: boolean; message: string }; useNpcFunction: (npcId: NpcId, functionId: string, targetId?: string) => { success: boolean; message: string };
+  startHavelGame: (mode: HavelGameMode) => { success: boolean; message: string };
+  playHavelCard: (cardId: string) => { success: boolean; message: string };
+  advanceHavelTrick: () => { success: boolean; message: string };
+  startHavelNextMatch: () => { success: boolean; message: string };
   setName: (name: string) => void; setAvatar: (avatarId: AvatarId) => void; improveStat: (stat: keyof Stats) => void; travel: (region: RegionId) => void;
   startQuest: (questId: QuestId) => void; setMainQuestFollowing: (following: boolean) => void; followQuestChapter: (chapter: number | null) => void; trackQuest: (questId: QuestId | null) => void; trackSideQuest: (sideQuestId: string | null) => void; resolveQuest: (questId: QuestId, choice: QuestChoice) => { success: boolean; message: string };
   equip: (instanceId: string, slot: EquipmentSlot) => void; unequip: (slot: EquipmentSlot) => void;
@@ -364,6 +370,7 @@ function loadInitial(): GameData {
       })(),
       journal: cleanJournal.length ? cleanJournal : base.journal,
       gmMessages: cleanGmMessages.length ? cleanGmMessages : base.gmMessages,
+      havelCardGame: sanitizeHavelCardGame(parsed.havelCardGame, base.havelCardGame),
     };
   } catch {
     return base;
@@ -831,7 +838,13 @@ export function useGameStore(): GameState {
           result = { success: true, message: "Miri bemutatta, hogyan kapcsolja össze a pletykát az emberrel. A bejegyzést a Világkrónika megőrzi." };
           break;
         }
-        case "gamble": case "odds": { const cost=fn.cost??50; if(!setGold(cost)){result={success:false,message:`A tét ${cost} arany.`};return s;} const win=Math.random()<0.45; next={...next,gold:next.gold+(win?cost*2:-cost),reputationParts:{...next.reputationParts,economic:next.reputationParts.economic+(win?2:0),activity:next.reputationParts.activity+1}}; used(); result={success:true,message:win?`Nyertél. A fogadás után ${cost*2} aranyat kapsz.`:`Elvesztetted a ${cost} aranynyi tétet.`}; break; }
+        case "gamble": case "odds": {
+          if (npcId === "havel" && fn.id === "fn-havel") {
+            result = { success: false, message: "Havel kártyaklubja a játszható kártyaasztalon működik; a régi fogadási művelet le van tiltva." };
+            return s;
+          }
+          const cost=fn.cost??50; if(!setGold(cost)){result={success:false,message:`A tét ${cost} arany.`};return s;} const win=Math.random()<0.45; next={...next,gold:next.gold+(win?cost*2:-cost),reputationParts:{...next.reputationParts,economic:next.reputationParts.economic+(win?2:0),activity:next.reputationParts.activity+1}}; used(); result={success:true,message:win?`Nyertél. A fogadás után ${cost*2} aranyat kapsz.`:`Elvesztetted a ${cost} aranynyi tétet.`}; break;
+        }
         case "training": case "arenaTraining": case "apprentice": {
           const cost=fn.cost??50; const stat=fn.stat??(fn.kind==="apprentice"?"smithing":"strength"); if(!setGold(cost)){result={success:false,message:`A képzés ára ${cost} arany.`};return s;} const newBase={...next.baseStats,[stat]:Math.min(50,next.baseStats[stat]+1)}; next={...next,gold:next.gold-cost,baseStats:newBase,identity:{...next.identity,affinities:{...next.identity.affinities,trade:fn.kind==="apprentice"?Math.min(100,next.identity.affinities.trade+2):next.identity.affinities.trade,combat:fn.kind==="arenaTraining"?Math.min(100,next.identity.affinities.combat+2):next.identity.affinities.combat}}}; used(); result={success:true,message:`Képzést kaptál: +1 ${stat}.`}; break; }
         case "healing": { const cost=fn.cost??35; if(!setGold(cost)){result={success:false,message:`Az ellátás ára ${cost} arany.`};return s;} const restored=Math.ceil(max*0.20); next={...next,gold:next.gold-cost,health:Math.min(max,next.health+restored)}; used(); result={success:true,message:`Ellátás: +${restored} életerő.`}; break; }
@@ -934,8 +947,64 @@ export function useGameStore(): GameState {
     return result;
   }, []);
   const speakNpc = useCallback((npcId: NpcId, topicId?: string) => { let result={success:false,message:"Most nincs új beszélgetési téma."}; update(s=>{const outcome=speakNpcState(s,npcId,topicId); result=outcome.result; return outcome.state;}); return result;},[update]);
+  const startHavelGame = useCallback((mode: HavelGameMode) => {
+    let result = { success: false, message: "Havel kártyaasztala jelenleg nem érhető el." };
+    update(s => {
+      const npc = NPCS.find(item => item.id === "havel");
+      if (!["idle", "matchComplete", "challengeComplete"].includes(s.havelCardGame.phase)) return s;
+      if (!npc || s.currentRegion !== npc.region || !npcRuntimePresent(npc, getWorldTime().hour, s.npcStates.havel)) return s;
+      const havelCardGame = createHavelCardGame(mode, s.havelCardGame);
+      result = { success: true, message: mode === "practice" ? "Gyakorló mérkőzés indult. Nincs tét és nincs jutalom." : "A három mérkőzéses kihívás elindult. Nincs tét és nincs pénznyeremény." };
+      return { ...s, havelCardGame };
+    });
+    return result;
+  }, [update]);
+  const playHavelCard = useCallback((cardId: string) => {
+    let result = { success: false, message: "Ez a lap most nem játszható ki." };
+    update(s => {
+      const before = s.havelCardGame;
+      const havelCardGame = applyHavelCard(before, cardId);
+      if (havelCardGame === before) return s;
+      let next = { ...s, havelCardGame };
+      result = { success: true, message: havelCardGame.lastResult || "A lap kijátszva." };
+      if (before.phase === "playing" && ["matchComplete", "challengeComplete"].includes(havelCardGame.phase) && havelCardGame.matchId) {
+        const memoryTag = `havel-cardgame:match:${havelCardGame.matchId}`;
+        const outcome = havelCardGame.playerTricks === havelCardGame.havelTricks ? "döntetlen" : havelCardGame.playerTricks > havelCardGame.havelTricks ? "játékosgyőzelem" : "Havel győzelme";
+        const text = `A ${havelCardGame.matchNumber}. mérkőzés eredménye: ${outcome} (${havelCardGame.playerTricks}–${havelCardGame.havelTricks}). A kártyaklub nem adott és nem vont el pénzt vagy tapasztalatot.`;
+        if (!s.worldMemories.some(memory => memory.tags.includes(memoryTag))) {
+          const memory = addMemory({ kind: "world", title: "Havel kártyaklubja", text, tags: ["havel-cardgame", memoryTag], importance: 2, at: stamp() });
+          next = { ...next, worldMemories: [memory, ...next.worldMemories].slice(0, 160), journal: [{ id: memoryTag, kind: "system" as const, title: "Havel kártyaklubja", text, at: stamp() }, ...next.journal].slice(0, 80) };
+        }
+        if (!s.narrativeState.dynamic.events.some(event => event.tags.includes(memoryTag))) {
+          next = { ...next, narrativeState: recordDynamicEvent(next.narrativeState, { type: "world_flag", at: stamp(), npcId: "havel", region: "outskirts", tags: ["havel-cardgame", memoryTag], summary: text, importance: 2 }) };
+        }
+      }
+      return next;
+    });
+    return result;
+  }, [update]);
+  const advanceHavelTrick = useCallback(() => {
+    let result = { success: false, message: "Most nincs lezárt ütés, amely után tovább lehetne lépni." };
+    update(s => {
+      const havelCardGame = applyHavelTrick(s.havelCardGame);
+      if (havelCardGame === s.havelCardGame) return s;
+      result = { success: true, message: `A ${havelCardGame.trickNumber}. ütés kezdődik. Adu: ${havelCardGame.trumpSuit}.` };
+      return { ...s, havelCardGame };
+    });
+    return result;
+  }, [update]);
+  const startHavelNextMatch = useCallback(() => {
+    let result = { success: false, message: "A következő mérkőzés most nem indítható." };
+    update(s => {
+      const havelCardGame = createNextHavelMatch(s.havelCardGame);
+      if (havelCardGame === s.havelCardGame) return s;
+      result = { success: true, message: `A kihívás ${havelCardGame.matchNumber}. mérkőzése kezdődik.` };
+      return { ...s, havelCardGame };
+    });
+    return result;
+  }, [update]);
   const markMessagesSeen = useCallback(() => update(s => ({ ...s, gmMessages: s.gmMessages.map(m => ({ ...m, seen: true })) })), [update]);
   const reset = useCallback(()=>setData(freshState()),[]);
-  return { ...data, consumeItem, rest, takeDamage, useNpcFunction, setName, setAvatar, improveStat, travel, startQuest, setMainQuestFollowing, followQuestChapter, trackQuest, resolveQuest, equip, unequip, buy, buyListing, sell, interactNpc, acceptSideQuest, declineSideQuest, resolveSideQuest, speakNpc, markMessagesSeen, reset, trackSideQuest };
+  return { ...data, consumeItem, rest, takeDamage, useNpcFunction, startHavelGame, playHavelCard, advanceHavelTrick, startHavelNextMatch, setName, setAvatar, improveStat, travel, startQuest, setMainQuestFollowing, followQuestChapter, trackQuest, resolveQuest, equip, unequip, buy, buyListing, sell, interactNpc, acceptSideQuest, declineSideQuest, resolveSideQuest, speakNpc, markMessagesSeen, reset, trackSideQuest };
 }
 export const getReputation = (state: Pick<GameState,"reputationParts">) => reputationScore(state.reputationParts);

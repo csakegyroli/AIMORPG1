@@ -59,6 +59,28 @@ export type TemporaryStatBuff = { id: string; stat: StatId; amount: number; expi
 export type TemporaryItemBuff = { instanceId: string; stat: StatId; amount: number; expiresAt: number; source: string };
 export type NpcDefinition = { id: NpcId; name: string; role: string; region: RegionId; short: string; color: string; avatarSrc?: string; district?: string; location?: string; service?: string; routine?: string; startHour?: number; endHour?: number; nightShift?: boolean };
 export type NpcFunctionKind = "alchemy" | "forge" | "inn" | "food" | "gamble" | "training" | "medical" | "information" | "security" | "trade" | "bank" | "currency" | "caravan" | "guild" | "warehouse" | "rareTrade" | "broker" | "social" | "club" | "credit" | "patronage" | "archive" | "diplomacy" | "palaceSecurity" | "investigation" | "harborMaster" | "fishing" | "sailorHire" | "freeSailing" | "smuggling" | "cargo" | "arenaEntry" | "arenaTraining" | "healing" | "arenaAnnounce" | "odds" | "challenge" | "weapons" | "apprentice" | "leatherwork" | "transport" | "map" | "foodTrade" | "documents" | "guardPatrol" | "jail" | "ruins" | "well" | "rumor" | "doorGuard" | "spiceTrade" | "ledger" | "streetMarket" | "market";
+export type HavelCardSuit = "iron" | "blood" | "shadow" | "seal";
+export type HavelCard = { id: string; suit: HavelCardSuit; rank: 1 | 2 | 3 | 4 | 5 };
+export type HavelGameMode = "practice" | "competition";
+export type HavelTrickHistory = { trickNumber: number; trumpSuit: HavelCardSuit; leader: "player" | "havel"; playerCard: HavelCard; havelCard: HavelCard; winner: "player" | "havel" };
+export type HavelCardGameState = {
+  mode: HavelGameMode | null;
+  phase: "idle" | "playing" | "trickComplete" | "matchComplete" | "challengeComplete";
+  sequence: number;
+  matchId: string | null;
+  matchNumber: number;
+  playerHand: HavelCard[];
+  havelHand: HavelCard[];
+  trickNumber: number;
+  trumpSuit: HavelCardSuit;
+  leader: "player" | "havel";
+  currentTrick: { leader: "player" | "havel"; playerCard: HavelCard | null; havelCard: HavelCard | null } | null;
+  playerTricks: number;
+  havelTricks: number;
+  history: HavelTrickHistory[];
+  challenge: { playerWins: number; havelWins: number; draws: number; completedMatches: number };
+  lastResult: string;
+};
 export type NpcFunctionDefinition = { id: string; npcId: NpcId; title: string; description: string; kind: NpcFunctionKind; actionLabel: string; cost?: number; regionOnly?: boolean; itemIds?: ItemId[]; stat?: StatId; };
 export type RegionDefinition = { id: RegionId; name: string; icon: string; description: string; available: boolean; lockText?: string };
 export type QuestRequirement = {
