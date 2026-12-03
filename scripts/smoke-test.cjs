@@ -332,7 +332,7 @@ try {
   assert.deepEqual(rewardA, rewardB, "Reward rolls must be deterministic per source/quest seed.");
 
   const packageJson = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  assert.equal(packageJson.scripts.test, "node scripts/smoke-test.cjs && node scripts/security-smoke.cjs && node scripts/rovan-smoke.cjs && node scripts/visual-assets-smoke.cjs && node scripts/visual-ui-smoke.cjs");
+  assert.equal(packageJson.scripts.test, "node scripts/damar-shipment-smoke.cjs && node scripts/smoke-test.cjs && node scripts/security-smoke.cjs && node scripts/rovan-smoke.cjs && node scripts/visual-assets-smoke.cjs && node scripts/visual-ui-smoke.cjs");
   assert.equal(packageJson.version, "2.0.0-alpha.26");
   const packageLock = JSON.parse(fs.readFileSync(path.join(root, "package-lock.json"), "utf8"));
   assert.equal(packageLock.version, packageJson.version, "package-lock root version should match package.json.");
