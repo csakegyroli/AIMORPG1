@@ -192,7 +192,7 @@ assert.ok(receiptEnvelope.receipts.length <= 128);
 resetClock();
 game = createStore();
 const replayActionId = "zora-action-replay-0001";
-outcome = call(game, "buy:" + validItem.id, replayActionId, replayPrice);
+outcome = call(game, "buy:" + validItem.id, replayActionId);
 assert.equal(outcome.result.success, true);
 const afterFirstPurchase = stateOf(outcome.game);
 const replayPrice = outcome.expectedPrice;
@@ -216,7 +216,7 @@ assert.equal(delayedDuplicate.game.inventory.filter(item => item.itemId === vali
 localStorageData.set("aimorpg-final-demo-v1-29", JSON.stringify(stateOf(delayedDuplicate.game)));
 game = createStore();
 snapshot = stateOf(game);
-const reloadReplay = call(game, "buy:" + validItem.id, replayActionId);
+const reloadReplay = call(game, "buy:" + validItem.id, replayActionId, replayPrice);
 assert.equal(reloadReplay.result.success, true, "Reload replay must return the saved receipt");
 unchanged(snapshot, reloadReplay.game, "Reload replay must not execute a second purchase");
 assert.equal(reloadReplay.game.gold, firstPurchaseGold);
