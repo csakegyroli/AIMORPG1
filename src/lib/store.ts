@@ -647,7 +647,7 @@ export function useGameStore(): GameState {
         case "forge": case "leatherwork": {
           if(targetId?.startsWith("craft:")){
             const recipeId=targetId.slice(6); const crafted=itemById(recipeId);
-            const velkaDefensiveSlot=Boolean(crafted&&["armor","shield","boots"].includes(crafted.slot));
+            const velkaDefensiveSlot=Boolean(crafted&&crafted.slot&&["armor","shield","boots"].includes(crafted.slot));
             if(!crafted||!crafted.slot||crafted.sideQuestOnly||crafted.category==="relic"||crafted.marketEligible===false||((npcId==="garran"||npcId==="velka")&&isForgeProtectedItem(crafted))||(npcId==="velka"&&!velkaDefensiveSlot)){result={success:false,message:npcId==="velka"?"Velka csak páncélt, pajzsot és lábbelit készít; történeti vagy védett tárgy nem gyártható.":"Ez a történeti vagy egyedi tárgy nem készíthető ebben a műhelyben."};return s;}
             const availableInRegion=Boolean(crafted.regions?.includes(npc.region)||crafted.setId?.startsWith(`${npc.region}_`)||(npcId==="velka"&&!crafted.regions?.length));
             if(npcId==="garran"&&!availableInRegion){result={success:false,message:"Ez a tárgy nem tartozik Borin jelenlegi régiós receptkínálatához."};return s;}
