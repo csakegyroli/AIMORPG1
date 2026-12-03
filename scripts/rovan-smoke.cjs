@@ -85,5 +85,40 @@ assert.match(uiSource, /rovan-investigation-result/);
 assert.match(uiSource, /Hiányzó forrás/);
 assert.match(uiSource, /Forrás elérhető, de nem ellenőrzött/);
 assert.match(uiSource, /A szükséges forrásrekordok hiányoznak/);
+assert.match(uiSource, /Van forrásrekord, de a hitelesség vagy eredet nincs ellenőrizve/);
+assert.match(uiSource, /Hitelesített bizonyítékot a felület csak ellenőrzött forráshivatkozás alapján jelez/);
+
+// Missing or absent references must never be represented as verified.
+for (const approach of ["formal_documents", "independent_statements", "shipment_records"]) {
+  const route = resolveRovanInvestigationAction(opened.flags, `approach:${approach}`);
+  assert.equal(route.success, true, `Route selection should remain available: ${approach}`);
+  const view = getRovanInvestigationView(route.flags);
+  assert.equal(view.caseState, "awaiting_sources");
+  assert.equal(view.canSubmitReport, false);
+  assert.ok(view.requirements.length > 0);
+  for (const requirement of view.requirements) {
+    if (requirement.referenceId == null) {
+      assert.notEqual(requirement.state, "verified", `Absent reference cannot be verified: ${approach}/${requirement.id}`);
+      assert.equal(requirement.state, "missing");
+    }
+  }
+
+  // No route may resolve while its required source references are missing.
+  const report = resolveRovanInvestigationAction(route.flags, "report");
+  assert.equal(report.success, false);
+  assert.equal(report.code, "evidence_contract_unavailable");
+  assert.deepEqual(report.flags, route.flags);
+  assert.equal(report.flags[ROVAN_CASE_FLAG_KEYS.status], "open");
+  assert.equal(report.flags[ROVAN_CASE_FLAG_KEYS.approach], approach);
+}
+
+// The Rovan case handler records progress only; it must not settle XP, currency,
+// inventory or reward-roll state. This is intentionally a scoped source guard.
+const rovanHandlerStart = storeSource.indexOf('if(npcId==="rovan" && fn.id==="fn-rovan"){');
+const rovanHandlerEnd = storeSource.indexOf("      switch(fn.kind)", rovanHandlerStart);
+assert.ok(rovanHandlerStart >= 0 && rovanHandlerEnd > rovanHandlerStart, "Rovan store handler must remain identifiable.");
+const rovanHandler = storeSource.slice(rovanHandlerStart, rovanHandlerEnd);
+assert.doesNotMatch(rovanHandler, /\\b(applyXpGain|rollReward|gold\\s*:|xp\\s*:|diamonds\\s*:|inventory\\s*:|rewardPity|rewardRolls)\\b/,
+  "Rovan investigation handler must not grant or settle rewards.");
 
 console.log("Rovan smoke tests passed.");
