@@ -139,14 +139,24 @@ try {
   assert.equal(zoraFunction.itemIds?.length, 25, "Zora must expose the 25 source-verified Outskirts catalogue items.");
   assert.deepEqual([...zoraFunction.itemIds].sort(), zoraVisibleItems.map(item => item.id).sort(), "Zora's explicit purchase catalogue must match the verified visible regional catalogue.");
   assert.ok(zoraVisibleItems.every(itemSystem.isMarketEligible), "Every Zora offer must pass the shared market-eligibility rule.");
+  assert.ok(zoraVisibleItems.every(item => itemSystem.itemAvailableInRegion(item, "outskirts")), "Every Zora offer must be valid in the Outskirts region.");
   const zoraStoreSource = fs.readFileSync(path.join(root, "src/lib/store.ts"), "utf8");
-  assert.match(zoraStoreSource, /fn\.kind === "spiceTrade" && \(!selectedId \|\| !fn\.itemIds\?\.includes\(selectedId as ItemId\) \|\| !item \|\| !isMarketEligible\(item\)\)/, "Zora must reject missing, unlisted, missing-definition, and non-market items.");
-  assert.match(zoraStoreSource, /if\(cost>0&&!setGold\(cost\)\)/, "Zora purchases must use the shared gold balance.");
+  assert.ok(zoraStoreSource.includes('fn.kind === "spiceTrade" && (!selectedId || !fn.itemIds?.includes(selectedId as ItemId) || !item || !isMarketEligible(item) || !itemAvailableInRegion(item, npc.region))'), "Zora must reject missing, unlisted, missing-definition, non-market, and wrong-region items.");
+  assert.ok(zoraStoreSource.includes("marketPrice(item.basePrice, s.marketDemand[item.id] ?? 0, s.relationships[npc.id] ?? 0, s.equipment, npc.region, item.id)"), "Zora must use the shared regional market price formula.");
+  assert.ok(zoraStoreSource.includes("zoraPurchaseCooldown") && zoraStoreSource.includes("now - previous < 500"), "Rapid duplicate Zora purchase requests must be throttled.");
+  assert.ok(zoraStoreSource.includes("Math.min(40,(next.marketDemand[item.id]??0)+4)"), "A successful Zora purchase must update shared market demand.");
+  assert.ok(zoraStoreSource.includes('title:"Vásárlás Zorától"') && zoraStoreSource.includes('type:"world_flag"'), "A Zora purchase must create a journal/memory and dynamic narrative event.");
+  assert.ok(zoraStoreSource.includes('"Ár: "+cost+" arany. Maradt: "+next.gold+" arany'), "Purchase feedback must report the actual charged price and remaining gold.");
+  assert.match(zoraStoreSource, /if\(cost>0&&!setGold\(cost\)/, "Zora purchases must use the shared gold balance.");
   assert.match(zoraStoreSource, /if\(next\.inventory\.length>=80\)/, "Zora purchases must respect the shared 80-slot inventory limit.");
   const zoraUiSource = fs.readFileSync(path.join(root, "src/components/GameClient.tsx"), "utf8");
   assert.match(zoraUiSource, /fn\.itemIds\?\.length \? fn\.itemIds\.map\(id=>getItem\(id\)\)/, "Zora's explicit catalogue must drive the existing merchant UI.");
   assert.match(zoraUiSource, /game\.useNpcFunction\(npc\.id,fn\.id,.*activeShop\.id/, "Merchant UI must submit the selected item ID to the shared NPC transaction handler.");
-  assert.ok(zoraUiSource.includes('const zoraPurchaseBlockReason = npc.id !== "zora" || !activeShop ? null : game.inventory.length >= 80 ? "A táskád megtelt (80/80)." : game.gold < activeShop.basePrice ? "Nincs elég arany." : null;'), "Zora's UI must pre-check the shared gold and inventory limits.");
+  assert.ok(zoraUiSource.includes('const shopPrice = (item:ItemDefinition) => npc.id==="zora" ? marketPrice(item.basePrice,game.marketDemand[item.id]??0,game.relationships[npc.id]??0,game.equipment,npc.region,item.id) : item.basePrice;'), "Zora's UI must display the same live price calculation as the shared economy.");
+  assert.ok(zoraUiSource.includes('game.currentRegion!==npc.region ? "Nem a Régi Piacon tartózkodsz."') && zoraUiSource.includes('"Zora jelenleg nincs a pultjánál."'), "Zora purchases must reflect region and NPC availability.");
+  assert.ok(zoraUiSource.includes("Beszélgetek Zorával") && zoraUiSource.includes("dialogueText"), "The merchant panel must link to Zora's authored narrative dialogue.");
+  assert.ok(zoraUiSource.includes('zoraProfile?.history') && zoraUiSource.includes('zoraProfile?.motivation') && zoraUiSource.includes('zoraProfile?.secret'), "Zora's authored history, motivation, and secret must be used by dialogue topics.");
+  assert.ok(zoraUiSource.includes("Készlet: katalógusban szerepel, darabszám nem követett"), "The UI must not invent a numeric stock count.");
   assert.ok(zoraUiSource.includes("disabled={Boolean(zoraPurchaseBlockReason)}"), "Zora's purchase button must be disabled when the player cannot complete the purchase.");
 
   assert.ok(content.ITEMS.length >= 180, `The v2 item expansion should have at least 180 items, found ${content.ITEMS.length}.`);
