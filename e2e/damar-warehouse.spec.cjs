@@ -98,6 +98,7 @@ test("Damar warehouse accept + hold custody persists across reload without chang
   expect(reloadedSave.gold).toBe(initialGold);
   expect(reloadedSave.inventory).toEqual(initialInventory);
 
+  await page.getByRole("button", { name: "Bezárás", exact: true }).click();
   await page.getByRole("button", { name: "Felszerelés és táska", exact: true }).click();
   await expect(page.locator(".currency-card").first()).toContainText(initialCurrency);
   await expect(page.locator(".bag-panel .panel-head span")).toHaveText(initialBagCount);
