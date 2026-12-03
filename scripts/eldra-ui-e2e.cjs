@@ -119,6 +119,11 @@ async function main() {
     observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
   });
   await delay(1200);
+  // A fresh player session opens the authored prologue overlay; close it as a
+  // player would before interacting with the map behind it.
+  const prologueContinue = page.locator(".prologue-backdrop .prologue-footer button");
+  if (await prologueContinue.count()) await prologueContinue.click();
+  await page.locator(".prologue-backdrop").waitFor({ state: "hidden" }).catch(() => {});
 
   // The default current region is Outskirts. Open the map's current location,
   // enter Old Edge, and open Eldra's real local NPC modal.
