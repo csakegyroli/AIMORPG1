@@ -162,3 +162,45 @@ The two main-only commits modify only `docs/OUTSKIRTS_PHASE1_SHARED_ARCHITECTURE
 The failing TypeScript expressions at the cited lines were compared with the current `main` version and are already present there; no Rovan code introduced those expressions. They were deliberately not changed in this NPC-scoped work package. The workflow now executes build even after lint failure, so both results are visible. No green build/lint claim is made.
 
 **Current validation conclusion:** Rovan-specific smoke and the full npm test suite pass. Project-wide type-check and production build remain blocked by the pre-existing GameClient typing errors above. Rovan's actual evidence resolution remains blocked by missing shared source runtimes; no outcome/reward/closure is claimed.
+
+
+## 2026-12-03 — Rovan safe continuation (owner dispatch)
+
+- **Starting HEAD verified:** `24ae6064be94491448bf9e7a84d4211482795a58`
+- **Current branch:** `watch-district/phase-2-rovan`
+- **Main reference:** `2190291a6a58fe907f5aa737e4c466a6f334a08c` (read-only)
+- **NPC scope:** Rovan only; Lena Varr was not started.
+
+### Safe work completed
+
+- Preserved all three existing investigation routes: `formal_documents`, `independent_statements`, and `shipment_records`.
+- Extended `scripts/rovan-smoke.cjs` with regression assertions that every currently null/absent source reference remains `missing`, never `verified`; each route remains `awaiting_sources`; and report submission is rejected without changing the open-case flags.
+- Added a scoped source guard asserting that the Rovan case handler itself does not call XP/reward settlement or mutate currency, inventory, or reward-roll state.
+- Added UI source assertions for the separate missing/unverified explanations and the statement that a verified evidence indication requires an adapter-checked source reference.
+- Reviewed the player-facing text at `GameClient.tsx`: missing means the source record is absent from the current runtime; unverified means a record exists but authenticity/origin has not been checked. The current authored route requirements remain missing with null references.
+- Added `docs/ROVAN_EVIDENCE_SOURCE_OWNER_DECISION.md`, a decision request only. It covers the minimum reference envelope, provenance vs authenticity vs custody, admissibility, cross-district read permissions, revocation, stable references, Damar Shipment/manifest-line/custody expectations, Vera inspection, statement independence, failure semantics and approval order. It does not authorize implementation.
+
+### TypeScript comparison — no fix copied
+
+- Borin's current `GameClient.tsx` uses type assertions for `req.stat` against `keyof ReturnType<typeof questEffectiveStats>` and `req.npcId` against `keyof GameState["relationships"]` in the requirement check and label expressions. These are compile-time assertions; they do not validate unknown runtime keys.
+- Miri's current `GameClient.tsx` casts `cfg.places` and `cfg.rumors` through `unknown` to `Record<string,string[]>` before indexing by `district.id`. This also changes compile-time typing only; runtime lookup and the `?? []` fallback are unchanged.
+- The Rovan branch still has the corresponding uncast expressions at the previously reported diagnostics. The comparison does not establish that either branch's cast is a canonical approved fix. No cast was copied and no TypeScript source was modified.
+
+### Validation status — not executed in this environment
+
+- `npm ci`: **NOT RUN**.
+- `node scripts/rovan-smoke.cjs`: **NOT RUN**.
+- `npm test`: **NOT RUN**.
+- GitHub Actions lookup for the new commit returned no workflow run. A local clone attempt could not resolve `github.com`, so dependencies could not be installed and commands could not be executed in this session.
+- `npm run lint` and `npm run build`: intentionally not run, because no canonical shared TypeScript fix was approved and applied to this branch.
+
+### Remaining blockers
+
+- Owner approval of the shared Evidence/source provenance, authenticity, custody, admissibility, revocation and access contract.
+- Damar's real Shipment aggregate, stable Shipment ID, manifest-line IDs and Shipment-scoped custody event references.
+- Vera's real inspection/authenticity record and stable reference.
+- Lena's authenticated document record and the authored statement source with stable independence-group references.
+- Source-domain permission rules and the Case reference owner.
+- Runtime verification, Rovan case outcome logic, reward idempotency and end-to-end QA remain blocked until the dependencies above exist and are approved.
+
+**Rovan remains IN PROGRESS. No evidence is verified; no case conclusion or reward settlement is enabled. Lena remains NOT STARTED / NOT AUTHORIZED.**
