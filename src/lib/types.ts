@@ -104,7 +104,7 @@ export type RewardRollState = { sourceId: string; roll: number; lootRoll: number
 export type JournalEntry = { id: string; kind: "quest" | "market" | "world" | "gm" | "system"; title: string; text: string; at: string };
 export type GmMessage = { id: string; title: string; body: string; tone: "warning" | "world" | "personal"; seen: boolean; at: string };
 
-export type ShipmentHolder = "shipper" | "gate-city-warehouse" | "warehouse-inspection-hold";
+export type ShipmentHolder = "shipper" | "gate-city-intake" | "gate-city-warehouse" | "warehouse-inspection-hold";
 export type ShipmentLine = { id: string; itemId: ItemId; sourceLot: string; declaredQuantity: number; acceptedQuantity: number; rejectedQuantity: number; heldQuantity: number; remainingQuantity: number };
 export type ShipmentEvent = { id: string; shipmentId: string; lineId: string; eventType: string; quantity: number; fromHolder: ShipmentHolder; toHolder: ShipmentHolder; actor: string; transactionId: string; timestamp: number };
 export type Shipment = { id: string; senderRef: string; recipientRef: string; status: "dispatched" | "in_progress" | "completed"; manifestLines: ShipmentLine[]; custodyEvents: ShipmentEvent[]; createdAt: number; updatedAt: number };
