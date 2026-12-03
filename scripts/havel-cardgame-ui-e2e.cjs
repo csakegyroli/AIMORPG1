@@ -145,6 +145,7 @@ async function main() {
     const tag = "havel-cardgame:match:" + match;
     assert.ok(after.worldMemories.some(memory => memory.tags.includes(tag)), "each finished match is recorded once");
     assert.ok(after.journal.some(item => item.id === tag), "each match journal record is persisted");
+    assert.ok(after.narrativeState.dynamic.events.some(event => event.tags.includes(tag)), "each match result is represented in the existing Dynamic Layer");
   }
   assert.deepEqual(pageErrors, [], "no uncaught browser runtime errors");
   console.log("PASS Chromium Havel E2E: real tavern UI, practice full match, competition progression, save/reload, match journal/world memory and zero gold/diamond/XP/relationship/reputation changes.");
