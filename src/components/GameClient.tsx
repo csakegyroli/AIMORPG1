@@ -765,18 +765,41 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
   const [forgeTarget, setForgeTarget] = useState<string>("");
   const [shopItem, setShopItem] = useState<string|null>(null);
   const [restHours, setRestHours] = useState(1);
+  const [forgeResult, setForgeResult] = useState<{success:boolean;message:string}|null>(null);
+  const [pendingForgeAction, setPendingForgeAction] = useState<{kind:"craft"|"dismantle";targetId:string;beforeInventory:GameState["inventory"];requirements:{id:string;count:number}[];outputItemId?:string;message:string}|null>(null);
   const forgeTransactionId = useRef("");
   const selectForgeTarget = (target: string) => {
     setForgeTarget(target);
-    forgeTransactionId.current = `borin-forge-${npc.id}-${Date.now()}-${Math.random().toString(36).slice(2,10)}`;
+    setForgeResult(null);
+    setPendingForgeAction(null);
+    forgeTransactionId.current = "borin-forge-" + npc.id + "-" + Date.now() + "-" + Math.random().toString(36).slice(2,10);
   };
   const runForgeTarget = () => {
-    const transactionId = forgeTransactionId.current || `borin-forge-${npc.id}-${Date.now()}-${Math.random().toString(36).slice(2,10)}`;
+    if (!forgeTarget) { const message = "Előbb válassz ki egy műveletet."; setForgeResult({success:false,message}); notify(message); return; }
+    const isCraft = forgeTarget.startsWith("craft:");
+    const selectedItemId = isCraft ? forgeTarget.slice(6) : undefined;
+    const selectedItem = selectedItemId ? ITEMS.find(item=>item.id===selectedItemId) : undefined;
+    const requirements = isCraft ? (selectedItem ? craftRecipeForItem(selectedItem,npc.region) : []) : (() => { const inv=game.inventory.find(item=>item.instanceId===forgeTarget); return inv ? dismantleYieldsForItem(getItem(inv.itemId)) : []; })();
+    const transactionId = forgeTransactionId.current || ("borin-forge-" + npc.id + "-" + Date.now() + "-" + Math.random().toString(36).slice(2,10));
     forgeTransactionId.current = transactionId;
     const result = game.useNpcFunction(npc.id, fn.id, forgeTarget, transactionId);
-    notify(result.message);
-    if (result.success) setForgeTarget("");
+    setForgeResult(result.success ? null : {success:false,message:result.message});
+    setPendingForgeAction({kind:isCraft ? "craft" : "dismantle",targetId:forgeTarget,beforeInventory:game.inventory,requirements,outputItemId:selectedItemId,message:result.message});
+    if (!result.success) notify(result.message);
   };
+  useEffect(()=>{
+    if (!pendingForgeAction || game.inventory===pendingForgeAction.beforeInventory) return;
+    const beforeCounts=new Map<string,number>(); const afterCounts=new Map<string,number>();
+    pendingForgeAction.beforeInventory.forEach(inv=>beforeCounts.set(inv.itemId,(beforeCounts.get(inv.itemId)??0)+1));
+    game.inventory.forEach(inv=>afterCounts.set(inv.itemId,(afterCounts.get(inv.itemId)??0)+1));
+    const requirementsConsumed=pendingForgeAction.requirements.every(req=>(beforeCounts.get(req.id)??0)-(afterCounts.get(req.id)??0)>=req.count);
+    const operationConfirmed=pendingForgeAction.kind==="craft"
+      ? Boolean(pendingForgeAction.outputItemId && (afterCounts.get(pendingForgeAction.outputItemId)??0)>(beforeCounts.get(pendingForgeAction.outputItemId)??0) && requirementsConsumed)
+      : !game.inventory.some(inv=>inv.instanceId===pendingForgeAction.targetId) && pendingForgeAction.requirements.every(req=>(afterCounts.get(req.id)??0)-(beforeCounts.get(req.id)??0)>=req.count);
+    if(operationConfirmed){setForgeResult({success:true,message:pendingForgeAction.message});setForgeTarget("");}
+    else setForgeResult({success:false,message:"A műhely műveletét a készletváltozás nem igazolta; az eredményt nem jelöljük sikeresnek."});
+    setPendingForgeAction(null);
+  },[game.inventory,pendingForgeAction]);
   const availableTargets = game.inventory.filter(inv => {
     const item = getItem(inv.itemId);
     return Boolean(item.slot) && (npc.id !== "garran" || (!isForgeProtectedItem(item) && dismantleYieldsForItem(item).length > 0));
