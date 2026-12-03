@@ -196,6 +196,7 @@ async function main() {
   await waitForState(page, state => state.inventory.filter(item => item.itemId === "runeInfusion").length === 0
     && state.temporaryItemBuffs.length === 1, "single infusion through the player-facing button");
   const stateAfterInfusion = await readState(page);
+  await page.waitForFunction(() => (window.__aimorpgToastHistory || []).some(value => value.includes("felszerelt tárgy") && value.includes("1 órára")), null, { timeout: 5000 });
   // The actual UI disables an already-infused target. Dispatch a second
   // synthetic click against that disabled control and prove state is unchanged.
   const alreadyInfusedCard = page.locator(".npc-local-modal .function-item-card.compact").filter({ hasText: "Már erősítve" }).first();
