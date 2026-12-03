@@ -153,7 +153,7 @@ async function main() {
   // The inventory groups by item type and selects one concrete instance.
   // The current tile selection is the last instance in that item stack.
   await page.locator(".item-tile").filter({ hasText: "Erőfőzet" }).click();
-  assert.match(await page.locator(".item-detail").innerText(), /Alkímiai hatás: \\+1 Erő · 1 óra/);
+  assert.match(await page.locator(".item-detail").innerText(), /Alkímiai hatás: \+1 Erő · 1 óra/);
   await page.getByRole("button", { name: "Elfogyasztom" }).click();
   await waitForState(page, state => state.inventory.filter(item => item.itemId === "strengthTonic").length === 1
     && state.temporaryStatBuffs.length === 1, "first tonic consumed from selected inventory instance");
