@@ -656,14 +656,92 @@ export function useGameStore(): GameState {
           result={success:false,message:"Válassz egy műveletet a műhelyben."}; break;
         }
         case "rumor": {
-          // The current Miri source material defines the network introduction,
-          // but not purchasable lead topics or corroboration outcomes. Record only this
-          // non-economic introduction; do not invent leads, prices, items or quest flags.
-          const leadTag = "miri-lead:network-introduction";
-          const alreadyKnown = next.worldMemories.some(memory =>
-            memory.npcId === npcId && memory.tags.includes(leadTag)
+          const introductionTag = "miri-lead:network-introduction";
+          const introductionKnown = next.worldMemories.some(memory =>
+            memory.npcId === npcId && memory.tags.includes(introductionTag)
           );
-          if (alreadyKnown) {
+
+          if (targetId === "register:black-coin-pattern") {
+            const evidenceIds = ["blackCoin", "blackCoinLedgerFragment", "blackArchiveIndex"];
+            const heldEvidence = next.inventory.filter(item => evidenceIds.includes(item.itemId)).map(item => item.itemId);
+            if (!heldEvidence.length) {
+              result = { success: false, message: "Miri csak kézzelfogható nyomot tud felvenni a hálózati jegyzékbe. Jelenleg nincs nálad Fekete Érme-hez kötött bizonyítéktárgy." };
+              return s;
+            }
+            const leadTag = "miri-lead:black-coin-pattern";
+            if (next.worldMemories.some(memory => memory.npcId === npcId && memory.tags.includes(leadTag))) {
+              result = { success: true, message: "Ez a nyom már szerepel Miri jegyzékében. Az ismételt felvétel nem ad új jutalmat." };
+              return s;
+            }
+            const evidenceNames = heldEvidence.map(id => itemById(id)?.name ?? id).join(", ");
+            const memory = addMemory({
+              kind: "npc",
+              title: "Miri hálózati jegyzéke — fekete szegélyű jel",
+              text: `Miri a nálad lévő bizonyítékot (${evidenceNames}) nyomként rögzítette. A tárgyon szereplő fekete szegélyű jel létezik; eredete és a jel ismétlődésének magyarázata még nincs igazolva.`,
+              npcId,
+              region: npc.region,
+              district: npc.district,
+              tags: ["miri-lead", leadTag, "leadId:miri-black-coin-pattern", "evidence:player-held"],
+              importance: 2,
+              at: stamp(),
+            });
+            next = { ...next, worldMemories: [memory, ...next.worldMemories].slice(0, 160), journal: [entry("world", "Új információs nyom", "Miri felvette a nálad lévő fekete szegélyű jelhez kötődő bizonyítékot a hálózati jegyzékbe."), ...next.journal].slice(0, 60) };
+            result = { success: true, message: "Miri felvette a bizonyítékot a hálózati jegyzékbe. A nyom jelenleg ellenőrizetlen; a forrásokkal való összevetés még hátravan." };
+            break;
+          }
+
+          if (targetId === "feedback:protect" || targetId === "feedback:disclose") {
+            const leadTag = "miri-lead:black-coin-pattern";
+            const feedbackTag = "miri-lead:source-feedback";
+            const hasLead = next.worldMemories.some(memory => memory.npcId === npcId && memory.tags.includes(leadTag));
+            if (!hasLead) {
+              result = { success: false, message: "Előbb vegyél fel egy valódi bizonyítékot Miri hálózati jegyzékébe." };
+              return s;
+            }
+            if (!["vera", "cador"].some(sourceId =>
+              next.narrativeState.runtime.dialogue.sessions[sourceId]?.topicsSeen.includes(`${sourceId}:secret`)
+            )) {
+              result = { success: false, message: "Még nincs olyan független forrás, amelyről visszajelzést adhatnál Mirinek." };
+              return s;
+            }
+            if (next.worldMemories.some(memory => memory.npcId === npcId && memory.tags.includes(feedbackTag))) {
+              result = { success: true, message: "A forráskezelésről már döntöttél ennél a nyomnál. A döntés nem ismételhető meg jutalomért vagy újabb kapcsolatváltozásért." };
+              return s;
+            }
+            const protect = targetId === "feedback:protect";
+            const miriFacets = applyFacetDelta(next.relationshipFacets.miri, { trust: protect ? 1 : -1 });
+            const memory = addMemory({
+              kind: "choice",
+              title: protect ? "Miri forrásvédelmi döntése" : "Miri forrásának felfedése",
+              text: protect
+                ? "Visszajelzést adtál Mirinek, de nem fedted fel a hálózatában szereplő források kilétét. Miri bizalma 1 ponttal nőtt."
+                : "A visszajelzés során felfedted a hálózatban szereplő források kilétét. Miri bizalma 1 ponttal csökkent.",
+              npcId,
+              region: npc.region,
+              district: npc.district,
+              tags: ["miri-lead", feedbackTag, protect ? "source-protected" : "source-disclosed"],
+              importance: 2,
+              at: stamp(),
+            });
+            next = {
+              ...next,
+              relationshipFacets: { ...next.relationshipFacets, miri: miriFacets },
+              relationships: { ...next.relationships, miri: relationshipAggregate(miriFacets) },
+              npcStates: { ...next.npcStates, miri: { status: stateForRelationship(miriFacets), updatedAt: stamp(), note: protect ? "A játékos megőrizte Miri forrásainak kilétét." : "A játékos felfedte Miri hálózatának egyik forrásvédelmi titkát." } },
+              worldMemories: [memory, ...next.worldMemories].slice(0, 160),
+              journal: [entry("choice", memory.title, memory.text), ...next.journal].slice(0, 60),
+              gmMessages: [gm("A Szem feljegyezte", memory.text, protect ? "personal" : "warning"), ...next.gmMessages].slice(0, 20),
+            };
+            result = { success: true, message: protect ? "Megőrizted a források kilétét. Miri bizalma +1." : "Felfedted a források kilétét. Miri bizalma −1." };
+            break;
+          }
+
+          if (targetId === "network:free-rumor") {
+            result = { success: false, message: "A jelenlegi mentésben nincs olyan konkrét, forrással megjelölt általános pletyka, amelyet Miri hitelesen továbbadhatna. A hálózat most a nálad lévő bizonyítékok útját tudja feltérképezni." };
+            return s;
+          }
+
+          if (introductionKnown) {
             result = { success: true, message: "Ezt a bemutatkozó nyomot már ismered. Miri hálózatának leírása a Világkrónikában maradt meg; új jutalom nem jár érte." };
             return s;
           }
@@ -674,13 +752,13 @@ export function useGameStore(): GameState {
             npcId,
             region: npc.region,
             district: npc.district,
-            tags: ["miri-lead", leadTag],
+            tags: ["miri-lead", introductionTag],
             importance: 1,
             at: stamp(),
           });
           next = { ...next, worldMemories: [memory, ...next.worldMemories].slice(0, 160) };
           used();
-          result = { success: true, message: "Miri bemutatta, hogyan kapcsolja össze az utcai pletykákat azokkal, akik tudhatnak valamit. A bejegyzést a Világkrónika megőrzi." };
+          result = { success: true, message: "Miri bemutatta, hogyan kapcsolja össze a pletykát az emberrel. A bejegyzést a Világkrónika megőrzi." };
           break;
         }
         case "gamble": case "odds": { const cost=fn.cost??50; if(!setGold(cost)){result={success:false,message:`A tét ${cost} arany.`};return s;} const win=Math.random()<0.45; next={...next,gold:next.gold+(win?cost*2:-cost),reputationParts:{...next.reputationParts,economic:next.reputationParts.economic+(win?2:0),activity:next.reputationParts.activity+1}}; used(); result={success:true,message:win?`Nyertél. A fogadás után ${cost*2} aranyat kapsz.`:`Elvesztetted a ${cost} aranynyi tétet.`}; break; }
