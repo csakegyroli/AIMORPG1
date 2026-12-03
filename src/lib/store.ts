@@ -5,7 +5,7 @@ import { INITIAL_STATS, ITEMS, NPCS, NPC_FUNCTIONS, QUESTS } from "./content";
 import { getEffectiveStats, getItem, makeInventoryItem, marketPrice, reputationScore, sellingPrice, XP_FOR_LEVEL } from "./rules";
 import { rollReward, explainRewardRoll, nextRewardPity, type RewardPityState, type RewardRoll } from "./rewardEconomy";
 import { getWorldTime } from "./worldTime";
-import { createInnSubmissionController, createInnTransactionGuard, executeAlmaInnSubmission } from "./innService";
+import { createInnSubmissionController, createInnTransactionGuard, executeAlmaInnSubmission, formatAlmaInnPlayerFeedback } from "./innService";
 import { craftRecipeForItem, dismantleYieldsForItem } from "./itemSystem";
 import { isMarketEligible, isSellable, itemAvailableInRegion, itemLegalStatus, itemSourceLabel, itemCategory } from "./itemSystem";
 import type { AvatarId, EquipmentSlot, GmMessage, InventoryItem, ItemId, JournalEntry, NpcId, QuestChoice, QuestDefinition, QuestId, QuestStatus, RegionId, ReputationBreakdown, Stats, TemporaryItemBuff, TemporaryStatBuff, StatId } from "./types";
@@ -645,19 +645,18 @@ export function useGameStore(): GameState {
             },
             reserveInnTransaction,
           );
+          const requestedItem = targetId?.startsWith("buy:")
+            ? ITEMS.find(item => item.id === targetId.slice(4))
+            : undefined;
           if (!transaction.success) {
-            settled = {
-              success: false,
-              message: transaction.message === "full-health" ? "Teljes az életerőd, nincs szükséged alvásra."
-                : transaction.message === "insufficient-gold" ? "A pihenés ára 60 arany."
-                : transaction.message === "inventory-full" ? "A táskád megtelt (80/80)."
-                : transaction.message === "collision" ? "A tranzakcióazonosító egy másik fogadói művelethez tartozik."
-                : transaction.message === "duplicate" ? "Ezt a fogadói műveletet már feldolgoztuk."
-                : transaction.message === "invalid" ? "A fogadói tranzakcióazonosító hiányzik vagy érvénytelen."
-                : transaction.message === "invalid-item" ? "A kiválasztott étel nem vásárolható meg."
-                : transaction.message === "cancelled" ? "A fogadói műveletet megszakították a végrehajtás előtt."
-                : "Almánál kizárólag egyórás pihenés vagy engedélyezett ételvásárlás használható.",
-            };
+            settled = formatAlmaInnPlayerFeedback(transaction, {
+              targetId: targetId ?? "",
+              itemName: requestedItem?.name,
+              previousGold: current.gold,
+              previousHealth: current.health,
+              price: requestedItem?.basePrice ?? 0,
+              restPrice: activeFunction.cost ?? 60,
+            });
             deliver(settled);
             return;
           }
@@ -678,9 +677,14 @@ export function useGameStore(): GameState {
           }
           // A direct state value cannot be replayed as a functional updater by Strict Mode.
           setData({ ...next, regionAccess: deriveRegionAccess(next) });
-          settled = transaction.addedItemId
-            ? { success: true, message: `Megvetted: ${ITEMS.find(item => item.id === transaction.addedItemId)?.name ?? transaction.addedItemId} · az étel bekerült a táskádba.` }
-            : { success: true, message: `Egy óra pihenés. Új életerő: ${transaction.state.health}. Szállás: ${activeFunction.cost ?? 60} arany.` };
+          settled = formatAlmaInnPlayerFeedback(transaction, {
+            targetId: targetId ?? "",
+            itemName: requestedItem?.name,
+            previousGold: current.gold,
+            previousHealth: current.health,
+            price: requestedItem?.basePrice ?? 0,
+            restPrice: activeFunction.cost ?? 60,
+          });
           deliver(settled);
         } catch {
           innSubmissionController.commit(transactionId);
