@@ -47,7 +47,7 @@ function custodyChainFor(itemId: string, inventory: InventoryItem[], shipments: 
     if (!line) continue;
     const events = shipment.custodyEvents.filter(entry => entry.lineId === line.id);
     if (!events.length) return [{ kind: "shipment", referenceId: shipment.id, shipmentId: shipment.id, manifestLineId: line.id, holder: "unknown" }];
-    return events.map(event => ({ kind: "shipment", referenceId: shipment.id, shipmentId: shipment.id, manifestLineId: line.id, custodyEventId: event.id, holder: event.toHolder }));
+    return events.map(event => ({ kind: "shipment" as const, referenceId: shipment.id, shipmentId: shipment.id, manifestLineId: line.id, custodyEventId: event.id, holder: event.toHolder }));
   }
   return [];
 }
