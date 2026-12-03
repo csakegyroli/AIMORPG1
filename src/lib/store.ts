@@ -115,8 +115,15 @@ export function speakNpcState(
   const topics = getAvailableDialogueTopics(context, npcId, atMs);
   const topic = topics.find(candidate => candidate.id === topicId) || topics[0];
   if (!topic) return { state, result: { success: false, message: "Most nincs új beszélgetési téma." } };
+  const alreadySeen = Boolean(state.narrativeState.runtime.dialogue.sessions[npcId]?.topicsSeen.includes(topic.id));
   const narrativeState = markDialogueTopicSeen(state.narrativeState, npcId, topic.id, atMs);
-  const delta = topic.kind === "secret" ? { trust: 3, respect: 2, affection: 2, suspicion: -2 } : { trust: 1, respect: 1, affection: 1, suspicion: 0 };
+  // Introductory relationship credit is a one-time discovery reward. The
+  // existing persisted dialogue session is the idempotency key across reloads.
+  const delta = topic.kind === "secret"
+    ? { trust: 3, respect: 2, affection: 2, suspicion: -2 }
+    : topic.kind === "introduction" && alreadySeen
+      ? { trust: 0, respect: 0, affection: 0, suspicion: 0 }
+      : { trust: 1, respect: 1, affection: 1, suspicion: 0 };
   const facets = { ...state.relationshipFacets, [npcId]: applyFacetDelta(state.relationshipFacets[npcId], delta) };
   const memory = addMemory({
     kind: "npc",
