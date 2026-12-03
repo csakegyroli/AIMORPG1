@@ -630,8 +630,9 @@ export function useGameStore(): GameState {
         return { success:true, message:`Megvetted: ${item.name}. Ár: ${cost} arany. Maradt: ${next.gold} arany; a tárgy bekerült a táskádba.` };
       });
 
-      if (guarded.status === "executed" && committedState) {
-        setData({...committedState, regionAccess:deriveRegionAccess(committedState)});
+      const stateToCommit = committedState as GameData | null;
+      if (guarded.status === "executed" && stateToCommit !== null) {
+        setData({...stateToCommit, regionAccess:deriveRegionAccess(stateToCommit)});
       }
       return { success:guarded.success, message:guarded.message };
     }
