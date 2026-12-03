@@ -7,6 +7,7 @@ const os = require("node:os");
 const path = require("node:path");
 const Module = require("node:module");
 const ts = require("typescript");
+const { spawnSync } = require("node:child_process");
 
 const root = path.resolve(__dirname, "..");
 const store = fs.readFileSync(path.join(root, "src/lib/store.ts"), "utf8");
@@ -193,3 +194,8 @@ try {
 } finally {
   fs.rmSync(temp, { recursive: true, force: true });
 }
+
+const storeRuntime = spawnSync(process.execPath, [path.join(__dirname, "borin-store-runtime.cjs")], { encoding: "utf8" });
+if (storeRuntime.stdout) process.stdout.write(storeRuntime.stdout);
+if (storeRuntime.stderr) process.stderr.write(storeRuntime.stderr);
+assert.equal(storeRuntime.status, 0, "Borin Store hook runtime tests must pass");
