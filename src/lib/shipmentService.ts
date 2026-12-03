@@ -41,6 +41,7 @@ export function applyShipmentLineAction(state:ShipmentState,input:{shipmentId:st
  const bucket=input.bucket??"remaining",payload=JSON.stringify({shipmentId:input.shipmentId,lineId:input.lineId,action:input.action,quantity:input.quantity,bucket,actor:input.actor??"damar"});
  if(!input.transactionId?.trim())return{success:false,message:"Hiányzó tranzakcióazonosító.",state,changed:false};
  const prior=state.transactions[input.transactionId];if(prior){if(prior.payload!==payload)return{success:false,message:"Tranzakcióütközés: az azonosító már más művelethez tartozik.",state,changed:false,collision:true};return{success:true,message:"Ez a művelet már rögzítve lett; nem történt újabb átadás.",state,changed:false,duplicate:true}}
+ if(!["accept","hold","reject"].includes(input.action)||!["remaining","held"].includes(bucket))return{success:false,message:"Érvénytelen raktári művelet vagy custody forrás.",state,changed:false};
  const shipment=state.shipments[input.shipmentId];if(!shipment)return{success:false,message:"Ismeretlen szállítmány.",state,changed:false};
  const line=shipment.manifestLines.find(x=>x.id===input.lineId);if(!line)return{success:false,message:"Ismeretlen manifest sor.",state,changed:false};
  if(!known.includes(line.itemId))return{success:false,message:"A manifest sor ismeretlen tárgyra hivatkozik.",state,changed:false};
