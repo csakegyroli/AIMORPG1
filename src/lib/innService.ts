@@ -166,6 +166,65 @@ export type AlmaInnCommitResult = {
   addedItemId: string | null;
 };
 
+export type AlmaInnPlayerFeedback = {
+  success: boolean;
+  message: string;
+};
+
+/** Translate the committed Store result into feedback using the actual state delta. */
+export function formatAlmaInnPlayerFeedback(
+  result: AlmaInnCommitResult,
+  details: {
+    targetId: string;
+    itemName?: string;
+    previousGold: number;
+    previousHealth: number;
+    price: number;
+    restPrice?: number;
+  },
+): AlmaInnPlayerFeedback {
+  if (result.success) {
+    const spent = Math.max(0, details.previousGold - result.state.gold);
+    if (result.addedItemId) {
+      const itemName = details.itemName ?? result.addedItemId;
+      return {
+        success: true,
+        message: `Megvetted: ${itemName}. Ár: ${spent} arany. A tárgy bekerült a táskádba.`,
+      };
+    }
+    const restored = Math.max(0, result.state.health - details.previousHealth);
+    return {
+      success: true,
+      message: `Egyórás pihenés: +${restored} HP. Levont ár: ${spent} arany. Új életerő: ${result.state.health}.`,
+    };
+  }
+
+  const food = details.targetId.startsWith("buy:");
+  switch (result.message) {
+    case "full-health":
+      return { success: false, message: "Teljes az életerőd, nincs szükséged alvásra. Nem történt levonás." };
+    case "insufficient-gold":
+      return food
+        ? { success: false, message: `Nincs elég aranyad az étel megvásárlásához. Szükséges: ${details.price} arany.` }
+        : { success: false, message: `A pihenés ára ${details.restPrice ?? 60} arany. Nincs elég aranyad.` };
+    case "inventory-full":
+      return { success: false, message: "A táskád megtelt (80/80). Nem történt levonás." };
+    case "collision":
+      return { success: false, message: "A tranzakcióazonosító egy másik fogadói művelethez tartozik." };
+    case "duplicate":
+      return { success: false, message: "Ezt a fogadói műveletet már feldolgoztuk. Nem történt újabb levonás." };
+    case "invalid":
+    case "invalid-payload":
+      return { success: false, message: "A fogadói tranzakcióazonosító vagy a művelet érvénytelen." };
+    case "invalid-item":
+      return { success: false, message: "A kiválasztott étel nem vásárolható meg Almánál." };
+    case "cancelled":
+      return { success: false, message: "A fogadói műveletet megszakították a végrehajtás előtt. Nem történt levonás." };
+    default:
+      return { success: false, message: "Almánál kizárólag egyórás pihenés vagy engedélyezett ételvásárlás használható." };
+  }
+}
+
 export function executeAlmaInnTransaction(
   state: InnTransactionState,
   args: {
