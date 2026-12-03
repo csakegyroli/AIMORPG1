@@ -13,6 +13,7 @@ import { getWorldTime, WORLD_CLOCK } from "../lib/worldTime";
 import { getCalendarState, mergedCalendarBonuses, CANON_EVENT_CALENDAR, daysUntil } from "../lib/worldCalendar";
 import { npcIsPresent as npcRuntimePresent } from "../lib/simulation";
 import { getActiveGearSynergies } from "@/lib/synergies";
+import { SIVEN_EXPEDITION_ROUTES } from "@/lib/simulation";
 import { AccountPanel } from "@/components/AccountPanel";
 import { EyeEntity, EyeMark } from "@/components/EyeEntity";
 import { NPC_PORTRAIT_ART, REGION_ART, districtArtFor, itemArtFor, itemArtKindFor } from "@/lib/visualAssets";
@@ -765,6 +766,11 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
   const [forgeTarget, setForgeTarget] = useState<string>("");
   const [shopItem, setShopItem] = useState<string|null>(null);
   const [restHours, setRestHours] = useState(1);
+  const [sivenRouteId, setSivenRouteId] = useState<"sealed-gate" | "weathered-wall" | "silent-well">("sealed-gate");
+  const [sivenGearIds, setSivenGearIds] = useState<string[]>(() => Object.values(game.equipment).filter(Boolean).map(item => item!.instanceId));
+  const [sivenSupplyId, setSivenSupplyId] = useState("");
+  const [sivenNewPrep, setSivenNewPrep] = useState(false);
+
   const alchemyActionLock = useRef(false);
   const lastAlchemyAction = useRef<{ targetId: string; transactionId: string; at: number } | null>(null);
   const runAlchemyAction = (targetId: string) => {
@@ -798,14 +804,50 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
   const selectedCraft = forgeTarget.startsWith("craft:") ? ITEMS.find(i=>i.id===forgeTarget.slice(6)) : null;
   const craftMaterials = selectedCraft ? craftRecipeForItem(selectedCraft, npc.region) : [];
   const materialCounts = new Map<string,number>(); game.inventory.forEach(inv=>materialCounts.set(inv.itemId,(materialCounts.get(inv.itemId)??0)+1));
+  const equippedInstanceIds = new Set(Object.values(game.equipment).filter(Boolean).map(item=>item!.instanceId));
+  const sivenGearOptions = [...Object.values(game.equipment).filter((item): item is NonNullable<typeof item> => Boolean(item)), ...game.inventory].filter(item=>Boolean(getItem(item.itemId).slot));
+  const sivenSupplyOptions = game.inventory.filter(inv=>getItem(inv.itemId).type==="consumable");
+  const sivenRun = game.sivenExpedition.current;
+  const sivenRunRoute = sivenRun ? SIVEN_EXPEDITION_ROUTES.find(route=>route.id===sivenRun.routeId) : undefined;
+  const sivenObstacle = sivenRun?.status==="active" && sivenRunRoute ? sivenRunRoute.obstacles[sivenRun.obstacleIndex] : undefined;
+  const startSiven = () => { const r=game.startSivenExpedition(sivenRouteId,sivenGearIds,sivenSupplyId||null,`siven-start:${Date.now()}:${Math.random().toString(36).slice(2,8)}`); notify(r.message); if(r.success)setSivenNewPrep(false); };
+  const resolveSiven = (obstacleId:string,choiceId:string,useSupply:boolean) => { const r=game.resolveSivenExpeditionObstacle(obstacleId,choiceId,useSupply,`siven-step:${Date.now()}:${Math.random().toString(36).slice(2,8)}`); notify(r.message); };
+
   const linkedQuest = QUESTS.find(q => q.giver === npc.id && q.audit?.functionHooks.some(h => h.npcId === npc.id && h.functionId === fn.id));
   const icon = fn.kind === "inn" ? "⌂" : fn.kind === "forge" ? "⚒" : fn.kind === "alchemy" ? "🧪" : ["trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket"].includes(fn.kind) ? "◫" : "✦";
-  const openLabel = fn.kind === "inn" ? "Megszállok / ennék" : fn.kind === "forge" ? "Műhely megnyitása" : fn.kind === "alchemy" ? "Alkímiai műhely" : ["trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket"].includes(fn.kind) ? "Pult megnyitása" : fn.actionLabel;
+  const openLabel = fn.kind === "inn" ? "Megszállok / ennék" : fn.kind === "forge" ? "Műhely megnyitása" : fn.kind === "alchemy" ? "Alkímiai műhely" : fn.kind === "ruins" ? "Expedíció előkészítése" : ["trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket"].includes(fn.kind) ? "Pult megnyitása" : fn.actionLabel;
   return <section className="npc-unique-function-panel">
     <div className="npc-unique-function-head"><div><span>HELYI FUNKCIÓ</span><h3><b className="npc-function-icon">{icon}</b>{fn.title}</h3></div><small>{npc.role}</small></div>
     <p>{fn.description}</p>
     <button className="npc-function-open" onClick={()=>setOpen(v=>!v)}>{open?"Bezárom":"Megnyitom"} · {openLabel}</button>
     {open&&<div className="npc-function-workbench">
+      {fn.kind==="ruins"&&<section className="siven-expedition-panel" data-testid="siven-expedition-panel">
+        <div className="function-section-head"><div><span>FELKÉSZÜLÉS · RÉGI PEREM</span><strong>Indulás Siven vezetésével</strong></div><small>Indulási költség: {fn.cost??40} arany</small></div>
+        <p>Válassz valódi felszerelés-példányokat és legfeljebb egy úti eszközt. A felszerelés bónuszai a döntéseidnél számítanak; az úti eszköz csak akkor fogy el, ha egy akadálynál felhasználod.</p>
+        {sivenRun?.status==="active" ? <div className="siven-active-expedition">
+          <div className="inn-rest-note"><span>⌖</span><div><b>Folyamatban: {sivenRunRoute?.title ?? "Régi Perem expedíció"}</b><small>A költség már levonásra került. Az állapot mentésből folytatható; az eddig megoldott akadályok nem ismételhetők.</small></div></div>
+          <div className="function-section-head"><div><span>AKTUÁLIS AKADÁLY · {sivenRun.obstacleIndex+1}/{sivenRunRoute?.obstacles.length??0}</span><strong>{sivenObstacle?.title}</strong></div><small>Kockázat: {sivenRunRoute?.riskLabel}</small></div>
+          <p>{sivenObstacle?.description}</p>
+          <div className="siven-expedition-choices">{sivenObstacle?.choices.map(choice=>{const gearBonus=sivenRun.selectedGear.reduce((sum,item)=>sum+(getItem(item.itemId).stats?.[choice.stat]??0),0);const score=(game.baseStats[choice.stat]??0)+gearBonus;const riskExtra=choice.risk==="high"?2:choice.risk==="medium"?1:0;const difficulty=choice.difficulty+(sivenRunRoute?.riskModifier??0)+riskExtra;return <article className="function-item-detail siven-choice" key={choice.id}><div><span>{choice.stat.toUpperCase()} · {choice.risk==="high"?"MAGAS":choice.risk==="medium"?"KÖZEPES":"ALACSONY"} KOCKÁZAT</span><h4>{choice.label}</h4><p>{choice.description}</p><small>Becsült érték: {score} · akadály nehézsége: {difficulty}</small></div><div className="siven-choice-actions"><button type="button" className="gold-button" onClick={()=>resolveSiven(sivenObstacle!.id,choice.id,false)}>Ezt választom</button>{sivenRun.selectedSupplyInstanceId&&<button type="button" className="outline-button" onClick={()=>resolveSiven(sivenObstacle!.id,choice.id,true)}>Úti eszközzel</button>}</div></article>})}</div>
+          {sivenRun.selectedSupplyInstanceId&&<small>Félretett eszköz: {getItem(game.inventory.find(item=>item.instanceId===sivenRun.selectedSupplyInstanceId)?.itemId ?? "smokePhial").name}. Felhasználáskor elfogy.</small>}
+          <div className="function-action-row"><button type="button" className="outline-button" onClick={()=>{const r=game.retreatSivenExpedition(`siven-retreat:${Date.now()}:${Math.random().toString(36).slice(2,8)}`);notify(r.message);}}>Visszavonulok</button></div>
+        </div> : sivenRun && !sivenNewPrep ? <div className="siven-expedition-result">
+          <div className="function-section-head"><div><span>EXPEDÍCIÓ LEZÁRULT</span><strong>{sivenRun.status==="success"?"Sikeres expedíció":sivenRun.status==="partial"?"Részleges siker":sivenRun.status==="retreated"?"Visszavonulás":"Sikertelen expedíció"}</strong></div><small>{sivenRunRoute?.title}</small></div>
+          <p>{sivenRun.discoveryText}</p>
+          <div className="inn-rest-note"><span>◇</span><div><b>Lehetséges elszámolás: {sivenRun.rewardGold} arany</b><small>{sivenRun.rewardClaimed?"Az elszámolás lezárult.":"A jutalom nem automatikus; egyszer vehető át. Az indulási költség nem térül vissza garantáltan."}</small></div></div>
+          {(sivenRun.status==="success"||sivenRun.status==="partial")&&!sivenRun.rewardClaimed&&<button type="button" className="gold-button" onClick={()=>{const r=game.claimSivenExpeditionReward(`siven-claim:${Date.now()}:${Math.random().toString(36).slice(2,8)}`);notify(r.message);}}>Elszámolom a jutalmat</button>}
+          <button type="button" className="outline-button" onClick={()=>{setSivenGearIds(Object.values(game.equipment).filter(Boolean).map(item=>item!.instanceId));setSivenSupplyId("");setSivenNewPrep(true);}}>Új expedíció előkészítése</button>
+        </div> : <>
+          <div className="function-section-head"><div><span>1 · FELSZERELÉS</span><strong>Mit viszel magaddal?</strong></div><small>{sivenGearIds.length}/5 kiválasztva</small></div>
+          <div className="function-item-grid">{sivenGearOptions.map(inv=>{const item=getItem(inv.itemId);const selected=sivenGearIds.includes(inv.instanceId);return <button type="button" key={inv.instanceId} className={`function-item-card compact ${selected?"selected":""}`} onClick={()=>setSivenGearIds(current=>selected?current.filter(id=>id!==inv.instanceId):current.length>=5?current:[...current,inv.instanceId])}><span className="function-item-icon"><ItemArtwork itemId={item.id} fallback={item.icon}/></span><b>{item.name}</b><small>{equippedInstanceIds.has(inv.instanceId)?"Felszerelve":"Inventory"} · {item.slot}</small><em>{itemStatsText(item)}</em><strong>{selected?"✓ Kiválasztva":"Kiválasztom"}</strong></button>})}</div>
+          <div className="function-section-head"><div><span>2 · ÚTI ESZKÖZ</span><strong>Válassz egy inventory példányt</strong></div><small>Opcionális, felhasználáskor fogy el</small></div>
+          <select aria-label="Siven expedíciós úti eszköz" value={sivenSupplyId} onChange={event=>setSivenSupplyId(event.target.value)}><option value="">Nem viszek külön eszközt</option>{sivenSupplyOptions.map(inv=><option key={inv.instanceId} value={inv.instanceId}>{getItem(inv.itemId).name} · {inv.instanceId.slice(-6)}</option>)}</select>
+          <div className="function-section-head"><div><span>3 · ÚTVONAL</span><strong>Merre indultok?</strong></div><small>A költség minden útvonalnál azonos</small></div>
+          <div className="function-item-grid">{SIVEN_EXPEDITION_ROUTES.map(route=><button type="button" key={route.id} className={`function-item-card ${sivenRouteId===route.id?"selected":""}`} onClick={()=>setSivenRouteId(route.id)}><span className="function-item-icon">⌖</span><b>{route.title}</b><small>{route.landmark} · {route.obstacles.length} akadály</small><strong>Kockázat: {route.riskLabel}</strong><em>{route.summary}</em></button>)}</div>
+          <div className="inn-rest-note"><span>!</span><div><b>Költség és kockázat</b><small>{fn.cost??40} arany induláskor levonásra kerül. Nincs napi vagy energia-korlát; a jutalom nem garantált, és a sikertelen út veszteséggel járhat.</small></div></div>
+          <button type="button" className="gold-button" disabled={!sivenGearIds.length||sivenGearIds.length>5||game.gold<(fn.cost??40)} onClick={startSiven}>Elindulunk · {fn.cost??40} arany</button>
+        </>}
+      </section>}
       {fn.kind==="forge"&&<>
         <div className="function-section-head"><div><span>MŰHELY</span><strong>Mit szeretnél készíteni?</strong></div><small>Válassz az ikonok közül.</small></div>
         <div className="function-item-grid">{forgeCraftables.map(item=><button type="button" key={item.id} className={`function-item-card ${forgeTarget===`craft:${item.id}`?"selected":""}`} onClick={()=>setForgeTarget(`craft:${item.id}`)}><span className="function-item-icon"><ItemArtwork itemId={item.id} fallback={item.icon} /></span><b>{item.name}</b><small>{item.rarity} · {item.slot}</small><em>{itemStatsText(item)}</em></button>)}</div>
@@ -836,7 +878,7 @@ function NpcFunctionPanel({ game, npc, notify }: { game: GameState; npc: typeof 
         {activeFood&&<div className="function-item-detail food-detail"><div className="function-item-icon big"><ItemArtwork itemId={activeFood.id} fallback={activeFood.icon} /></div><div><span>ÉTEL · {activeFood.rarity}</span><h4>{activeFood.name}</h4><p>{activeFood.description}</p><small>{activeFood.effects?.healPercent?`+${activeFood.effects.healPercent}% maximális életerő`:activeFood.effects?.heal?`+${activeFood.effects.heal} életerő`:"Étkezési tárgy"}</small></div><button className="gold-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id,`buy:${activeFood.id}`);notify(r.message)}}>Megveszem · {activeFood.basePrice} arany</button></div>}
         <div className="inn-rest-note"><span>🍲</span><div><b>Az étel külön, fogyasztható tárgyként működik.</b><small>A fogadó az alvás idejét és a szállást kezeli; az ételt a készletből vagy a kereskedőktől választod.</small></div></div>
       </>}
-      {!( ["forge","inn","alchemy","trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket"].includes(fn.kind))&&<div className={`special-function-card ${linkedQuest?"quest-linked-function":""}`}><div className="special-function-icon">{icon}</div><div><strong>{fn.title}</strong>{linkedQuest&&<span className="quest-function-badge">A fő történet ehhez a funkcióhoz kötődik</span>}<p>{fn.description}</p><small>Ez a funkció a karaktered kapcsolatára, státuszára és a világ állapotára is hathat.</small></div><button className="outline-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id);notify(r.message)}}>{fn.actionLabel}</button></div>}
+      {!( ["forge","inn","alchemy","ruins","trade","rareTrade","food","foodTrade","spiceTrade","market","streetMarket"].includes(fn.kind))&&<div className={`special-function-card ${linkedQuest?"quest-linked-function":""}`}><div className="special-function-icon">{icon}</div><div><strong>{fn.title}</strong>{linkedQuest&&<span className="quest-function-badge">A fő történet ehhez a funkcióhoz kötődik</span>}<p>{fn.description}</p><small>Ez a funkció a karaktered kapcsolatára, státuszára és a világ állapotára is hathat.</small></div><button className="outline-button" onClick={()=>{const r=game.useNpcFunction(npc.id,fn.id);notify(r.message)}}>{fn.actionLabel}</button></div>}
     </div>}
   </section>;
 }

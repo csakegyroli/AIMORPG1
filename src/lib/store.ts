@@ -8,8 +8,8 @@ import { rollReward, explainRewardRoll, nextRewardPity, type RewardPityState, ty
 import { getWorldTime } from "./worldTime";
 import { craftRecipeForItem, dismantleYieldsForItem } from "./itemSystem";
 import { isMarketEligible, isSellable, itemAvailableInRegion, itemLegalStatus, itemSourceLabel, itemCategory } from "./itemSystem";
-import type { AvatarId, EquipmentSlot, GmMessage, InventoryItem, ItemId, JournalEntry, NpcId, QuestChoice, QuestDefinition, QuestId, QuestStatus, RegionId, ReputationBreakdown, Stats, TemporaryItemBuff, TemporaryStatBuff, StatId } from "./types";
-import { addMemory, applyFacetDelta, createFacetDelta, createInitialNpcRuntime, createInitialPlayerIdentity, createInitialRelationshipFacets, identityDeltaForChoice, mergeIdentity, relationshipAggregate, stateForRelationship, npcIsPresent as npcRuntimePresent, type NpcRuntimeMap, type PlayerIdentityState, type RelationshipFacetMap, type WorldMemory } from "./simulation";
+import type { AvatarId, EquipmentSlot, GmMessage, InventoryItem, ItemId, JournalEntry, NpcId, QuestChoice, QuestDefinition, QuestId, QuestStatus, RegionId, ReputationBreakdown, Stats, TemporaryItemBuff, TemporaryStatBuff, StatId, SivenExpeditionRouteId, SivenExpeditionRun } from "./types";
+import { addMemory, applyFacetDelta, createFacetDelta, createInitialNpcRuntime, createInitialPlayerIdentity, createInitialRelationshipFacets, identityDeltaForChoice, mergeIdentity, relationshipAggregate, stateForRelationship, npcIsPresent as npcRuntimePresent, createInitialSivenExpeditionState, sanitizeSivenExpeditionState, SIVEN_EXPEDITION_ROUTES, type NpcRuntimeMap, type PlayerIdentityState, type RelationshipFacetMap, type WorldMemory } from "./simulation";
 import { deriveRegionAccess } from "./campaign";
 import { eyeIdentityObservation, eyeQuestObservation, eyeRelationshipObservation, eyeTravelObservation } from "./eye";
 import { createInitialNarrativeState, recordDynamicEvent, sanitizeNarrativeState, syncNarrativeDirector, buildNarrativeContext, tickNarrativeRuntime, buildDialogueContext, getAvailableDialogueTopics, markDialogueTopicSeen, activateSideQuest, resolveSideQuestRuntime, evaluateSideQuestChoice, type NarrativeState } from "./narrative";
@@ -64,6 +64,7 @@ function freshState() {
     reputationParts: { achievements: 0, decisions: 0, relationships: 0, economic: 0, growth: 0, activity: 0 },
     rewardRolls: {} as Record<QuestId, RewardRoll>,
     rewardPity: { rareMisses: 0, legendaryMisses: 0 } as RewardPityState,
+    sivenExpedition: createInitialSivenExpeditionState(),
     journal: [entry("world", "A Kereskedelmi Központ", "A Királyság 327. évében a piacok, műhelyek és karavánok egyetlen lüktető szívvé állnak össze.")],
     gmMessages: [gm("A Szem figyel", "A város már tudja, ki vagy. De azt még nem, mire használod a lehetőségeidet.", "world")],
   };
@@ -76,6 +77,7 @@ export type GameState = GameData & {
   startQuest: (questId: QuestId) => void; setMainQuestFollowing: (following: boolean) => void; followQuestChapter: (chapter: number | null) => void; trackQuest: (questId: QuestId | null) => void; trackSideQuest: (sideQuestId: string | null) => void; resolveQuest: (questId: QuestId, choice: QuestChoice) => { success: boolean; message: string };
   equip: (instanceId: string, slot: EquipmentSlot) => void; unequip: (slot: EquipmentSlot) => void;
   buy: (itemId: ItemId) => { success: boolean; message: string }; buyListing: (itemId: ItemId, goldPrice: number, diamondPrice?: number) => { success: boolean; message: string }; sell: (instanceId: string) => { success: boolean; message: string };
+  startSivenExpedition: (routeId: SivenExpeditionRouteId, gearInstanceIds: string[], supplyInstanceId: string | null, requestId: string) => { success: boolean; message: string }; resolveSivenExpeditionObstacle: (obstacleId: string, choiceId: string, useSupply: boolean, requestId: string) => { success: boolean; message: string }; retreatSivenExpedition: (requestId: string) => { success: boolean; message: string }; claimSivenExpeditionReward: (requestId: string) => { success: boolean; message: string };
   interactNpc: (npcId: NpcId) => void; acceptSideQuest: (sideQuestId: string) => { success: boolean; message: string }; declineSideQuest: (sideQuestId: string) => { success: boolean; message: string }; resolveSideQuest: (sideQuestId: string, choiceId: string) => { success: boolean; message: string }; speakNpc: (npcId: NpcId, topicId?: string) => { success: boolean; message: string }; markMessagesSeen: () => void; reset: () => void;
 };
 
@@ -274,6 +276,7 @@ function loadInitial(): GameData {
       temporaryItemBuffs: cleanTemporaryItemBuffs.filter(b => b.expiresAt > Date.now()),
       identity: cleanIdentity,
       narrativeState: sanitizeNarrativeState(parsed.narrativeState),
+      sivenExpedition: sanitizeSivenExpeditionState(parsed.sivenExpedition),
       worldMemories: cleanMemories,
       npcStates: cleanNpcStates,
       marketDemand: cleanDemand,
@@ -567,6 +570,198 @@ export function useGameStore(): GameState {
   }, [data]);
   const buyListing = useCallback((itemId: ItemId, goldPrice: number, diamondPrice = 0) => { let result={success:false,message:"Nincs elég fizetőeszközöd."}; setData(s=>{ if(!Number.isInteger(goldPrice) || goldPrice<1 || goldPrice>1000000 || !Number.isInteger(diamondPrice) || diamondPrice<0 || diamondPrice>100){result={success:false,message:"Érvénytelen piactéri ajánlat."};return s;} if(s.inventory.length>=80){result={success:false,message:"A táskád megtelt (80/80)."};return s;} if(s.gold<goldPrice || s.diamonds<diamondPrice){ result={success:false,message: diamondPrice ? `Ehhez ${goldPrice} arany és ${diamondPrice} 💎 szükséges.` : "Nincs elég aranyad."}; return s; } const item=getItem(itemId); if(!isMarketEligible(item)){result={success:false,message:"Ez a tárgy nem kerülhet játékospiaci forgalomba."}; return s;} result={success:true,message:`Megvetted ${item.name} tárgyat a játékospiacon.`}; return {...s,gold:s.gold-goldPrice,diamonds:s.diamonds-diamondPrice,inventory:[...s.inventory,makeInventoryItem(itemId)],reputationParts:{...s.reputationParts,economic:s.reputationParts.economic+1},journal:[entry("market","Játékospiaci vásárlás",`${item.name} — ${goldPrice} arany${diamondPrice?` + ${diamondPrice} gyémánt`:""}.`),...s.journal].slice(0,60),gmMessages:[gm("A Szem észrevette a cserét",`Egy játékospiaci tranzakció új tárgyat hozott a készletedbe: ${item.name}.`,"world"),...s.gmMessages].slice(0,20)}; }); return result; }, []);
   const sell = useCallback((instanceId: string) => { let result={success:false,message:"Ez a tárgy már nincs a táskádban."}; setData(s=>{const owned=s.inventory.find(x=>x.instanceId===instanceId);if(!owned)return s;const item=getItem(owned.itemId); if(!isSellable(item)){result={success:false,message:`${item.name} nem értékesíthető. A tárgy történeti, bizonyítéki vagy kötött státuszú.`}; return s;} const effective=getEffectiveStatsWithBuffs(s),price=sellingPrice(item.basePrice,effective.appraisal,s.equipment);result={success:true,message:`${item.name} elkelt.`};return {...s,gold:s.gold+price,inventory:s.inventory.filter(x=>x.instanceId!==instanceId),marketDemand:{...s.marketDemand,[item.id]:Math.max(-30,s.marketDemand[item.id]-3)},reputationParts:{...s.reputationParts,economic:s.reputationParts.economic+1},journal:[entry("market","Eladás",`${item.name} — ${price} arany.`),...s.journal].slice(0,60)};});return result;}, []);
+
+  const startSivenExpedition = useCallback((routeId: SivenExpeditionRouteId, gearInstanceIds: string[], supplyInstanceId: string | null, requestId: string) => {
+    let result: { success: boolean; message: string } = { success: false, message: "Az expedíció nem indítható el." };
+    flushSync(() => update(s => {
+      if (!requestId || requestId.length > 120 || s.sivenExpedition.processedRequestIds.includes(requestId)) {
+        result = { success: false, message: "Ezt az expedíciós kérést már feldolgoztuk." };
+        return s;
+      }
+      const npc = NPCS.find(n => n.id === "siven");
+      const fn = NPC_FUNCTIONS.find(x => x.id === "fn-siven" && x.npcId === "siven");
+      const route = SIVEN_EXPEDITION_ROUTES.find(r => r.id === routeId);
+      if (!npc || !fn || fn.kind !== "ruins" || !route) {
+        result = { success: false, message: "Siven expedíciós adatai nem érhetők el." };
+        return s;
+      }
+      if (s.currentRegion !== npc.region || !s.regionAccess[npc.region] || !npcRuntimePresent(npc, getWorldTime().hour, s.npcStates[npc.id])) {
+        result = { success: false, message: "Siven csak a Régi Perem helyszínén, elérhető időben indít expedíciót." };
+        return s;
+      }
+      if (s.sivenExpedition.current?.status === "active") {
+        result = { success: false, message: "Már van folyamatban lévő expedíciód. Folytasd vagy vonulj vissza." };
+        return s;
+      }
+      const uniqueGearIds = Array.from(new Set(gearInstanceIds)).slice(0, 5);
+      if (!uniqueGearIds.length) {
+        result = { success: false, message: "Válassz legalább egy valódi felszerelés-példányt az induláshoz." };
+        return s;
+      }
+      const selectedGear: InventoryItem[] = [];
+      for (const instanceId of uniqueGearIds) {
+        const owned = s.inventory.find(x => x.instanceId === instanceId) ?? Object.values(s.equipment).find((x): x is InventoryItem => Boolean(x && x.instanceId === instanceId));
+        if (!owned || !getItem(owned.itemId).slot) {
+          result = { success: false, message: "A kiválasztott felszerelés nincs nálad, vagy nem használható expedíciós felszerelésként." };
+          return s;
+        }
+        selectedGear.push({ ...owned });
+      }
+      if (supplyInstanceId) {
+        const supply = s.inventory.find(x => x.instanceId === supplyInstanceId);
+        if (!supply || getItem(supply.itemId).type !== "consumable") {
+          result = { success: false, message: "A kiválasztott úti eszköz nem található a tényleges inventoryban." };
+          return s;
+        }
+      }
+      const cost = Math.max(0, Math.floor(fn.cost ?? 0));
+      if (s.gold < cost) {
+        result = { success: false, message: `Az expedíció indulási költsége ${cost} arany; jelenleg nincs elegendő aranyad.` };
+        return s;
+      }
+      const previous = s.sivenExpedition.current;
+      const run: SivenExpeditionRun = {
+        id: `siven-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+        startedAt: new Date().toISOString(),
+        routeId,
+        selectedGear,
+        selectedSupplyInstanceId: supplyInstanceId,
+        obstacleIndex: 0,
+        resolvedObstacleIds: [],
+        decisions: [],
+        status: "active",
+        rewardGold: 0,
+        rewardClaimed: false,
+        discoveryText: "",
+      };
+      const memory = addMemory({ kind: "world", title: "Siven expedíciója elkezdődött", text: `A ${route.landmark} felé indultál. Az indulási költség ${cost} arany volt; a felkészített felszerelés és az út közbeni döntések határozzák meg a folytatást.`, npcId: "siven", region: "outskirts", district: "oldEdge", tags: ["siven-expedition", "started", routeId], importance: 2, at: stamp() });
+      let narrativeState = recordDynamicEvent(s.narrativeState, { type: "world_flag", at: stamp(), npcId: "siven", region: "outskirts", tags: ["siven-expedition", "started", routeId], summary: `Siven expedíciója elindult: ${route.landmark}.`, importance: 2 });
+      const nextState = { ...s, gold: s.gold - cost, sivenExpedition: { current: run, history: previous ? [...s.sivenExpedition.history, previous].slice(-40) : s.sivenExpedition.history, processedRequestIds: [...s.sivenExpedition.processedRequestIds, requestId].slice(-200) }, worldMemories: [memory, ...s.worldMemories].slice(0, 160), journal: [entry("world", "Expedíció elindult", `Siven vezetésével a ${route.landmark} felé indultál. Költség: ${cost} arany.`), ...s.journal].slice(0, 80), gmMessages: [gm("A Szem figyeli az indulást", "A felkészülésed és az útvonalad rögzítve van. A döntéseket neked kell meghoznod.", "world"), ...s.gmMessages].slice(0, 20) };
+      narrativeState = syncNarrativeDirector(narrativeState, buildNarrativeContext({ region: nextState.currentRegion, playerIdentity: nextState.identity, relationshipFacets: nextState.relationshipFacets, memories: nextState.worldMemories, npcStates: nextState.npcStates, questStatus: nextState.questStatus, activeQuestId: nextState.trackedQuestId, worldHour: getWorldTime().hour, eyeSignals: nextState.gmMessages.slice(0, 6).map(m => ({ title: m.title, body: m.body, tone: m.tone })) }), stamp());
+      result = { success: true, message: `Elindultatok: ${route.landmark}. ${cost} arany levonva; az expedíció állapota mentésre került.` };
+      return { ...nextState, narrativeState };
+    }));
+    return result;
+  }, [update]);
+
+  const resolveSivenExpeditionObstacle = useCallback((obstacleId: string, choiceId: string, useSupply: boolean, requestId: string) => {
+    let result: { success: boolean; message: string } = { success: false, message: "Ez a döntés most nem hajtható végre." };
+    flushSync(() => update(s => {
+      const run = s.sivenExpedition.current;
+      if (!requestId || requestId.length > 120 || s.sivenExpedition.processedRequestIds.includes(requestId)) {
+        result = { success: false, message: "Ezt az expedíciós döntést már feldolgoztuk." };
+        return s;
+      }
+      if (!run || run.status !== "active") {
+        result = { success: false, message: "Nincs aktív expedíció." };
+        return s;
+      }
+      const route = SIVEN_EXPEDITION_ROUTES.find(r => r.id === run.routeId);
+      const obstacle = route?.obstacles[run.obstacleIndex];
+      if (!route || !obstacle || obstacle.id !== obstacleId || run.resolvedObstacleIds.includes(obstacleId)) {
+        result = { success: false, message: "Ez az akadály már megoldódott, vagy nem ez következik." };
+        return s;
+      }
+      const choice = obstacle.choices.find(c => c.id === choiceId);
+      if (!choice) {
+        result = { success: false, message: "A választott megoldás nem tartozik ehhez az akadályhoz." };
+        return s;
+      }
+      const supply = useSupply && run.selectedSupplyInstanceId ? s.inventory.find(x => x.instanceId === run.selectedSupplyInstanceId) : undefined;
+      if (useSupply && !supply) {
+        result = { success: false, message: "A kiválasztott úti eszköz már nincs az inventoryban." };
+        return s;
+      }
+      const gearBonus = run.selectedGear.reduce((sum, gear) => sum + (getItem(gear.itemId).stats?.[choice.stat] ?? 0), 0);
+      const temporaryBonus = s.temporaryStatBuffs.filter(b => b.stat === choice.stat && b.expiresAt > Date.now()).reduce((sum, b) => sum + b.amount, 0);
+      const supplyBonus = supply ? 2 + (getItem(supply.itemId).stats?.[choice.stat] ?? 0) : 0;
+      const score = Math.max(0, Math.floor((s.baseStats[choice.stat] ?? 0) + gearBonus + temporaryBonus + supplyBonus));
+      const riskExtra = choice.risk === "high" ? 2 : choice.risk === "medium" ? 1 : 0;
+      const difficulty = choice.difficulty + route.riskModifier + riskExtra;
+      const success = score >= difficulty;
+      const decision = { obstacleId, choiceId, stat: choice.stat, score, difficulty, success, usedSupply: Boolean(supply) };
+      const decisions = [...run.decisions, decision];
+      const resolvedObstacleIds = [...run.resolvedObstacleIds, obstacleId];
+      const obstacleIndex = run.obstacleIndex + 1;
+      const finished = obstacleIndex >= route.obstacles.length;
+      let status: SivenExpeditionRun["status"] = "active";
+      let rewardGold = 0;
+      let rewardClaimed = false;
+      let discoveryText = "";
+      if (finished) {
+        const successes = decisions.filter(d => d.success).length;
+        const margin = decisions.reduce((sum, d) => sum + (d.success ? d.score - d.difficulty : -Math.max(1, d.difficulty - d.score)), 0);
+        status = successes === route.obstacles.length ? "success" : successes >= Math.ceil(route.obstacles.length / 2) ? "partial" : "failed";
+        rewardGold = status === "success" ? Math.min(route.rewardCeiling, Math.max(0, 12 + Math.max(0, margin) * 3)) : status === "partial" ? Math.min(16, Math.max(0, 3 + successes * 3 + margin)) : 0;
+        rewardClaimed = status === "failed";
+        discoveryText = status === "success"
+          ? "A feltárt kőmintát Siven összevetheti a már ismert régi jelekkel. A hasonlóság megfigyelés, nem bizonyított eredettörténet."
+          : status === "partial"
+            ? "A terep egy részét sikerült felmérni. A megfigyelés használható, de az összefüggés még hiányos."
+            : "Az expedíció nem jutott el a céljáig. A visszaút adatai megmaradtak, a feltárás félbeszakadt.";
+      }
+      const nextRun: SivenExpeditionRun = { ...run, selectedSupplyInstanceId: supply ? null : run.selectedSupplyInstanceId, obstacleIndex, resolvedObstacleIds, decisions, status, rewardGold, rewardClaimed, discoveryText };
+      const supplyName = supply ? getItem(supply.itemId).name : "";
+      const memory = addMemory({ kind: "world", title: finished ? "Siven expedíciója lezárult" : "Expedíciós akadály megoldva", text: finished ? discoveryText : `${obstacle.title}: ${choice.label}. ${success ? "A döntés bevált." : "A megoldás nem járt teljes sikerrel."}${supplyName ? ` Felhasznált eszköz: ${supplyName}.` : ""}`, npcId: "siven", region: "outskirts", district: "oldEdge", tags: ["siven-expedition", route.id, obstacle.id, finished ? status : success ? "progress" : "setback"], importance: finished ? status === "success" ? 3 : 2 : 1, at: stamp() });
+      let facets = s.relationshipFacets;
+      let relationships = s.relationships;
+      if (finished) {
+        const delta = status === "success" ? { trust: 3, respect: 4, suspicion: -2 } : status === "partial" ? { trust: 1, respect: 1 } : { trust: -1, suspicion: 2 };
+        facets = { ...s.relationshipFacets, siven: applyFacetDelta(s.relationshipFacets.siven, delta) };
+        relationships = { ...s.relationships, siven: relationshipAggregate(facets.siven) };
+      }
+      let narrativeState = recordDynamicEvent(s.narrativeState, { type: "world_flag", at: stamp(), npcId: "siven", region: "outskirts", tags: ["siven-expedition", route.id, obstacle.id, finished ? status : success ? "progress" : "setback"], summary: finished ? `Siven expedíciója: ${status}.` : `Expedíciós döntés: ${obstacle.title}.`, importance: finished ? status === "success" ? 3 : 2 : 1 });
+      const nextState = { ...s, inventory: supply ? s.inventory.filter(x => x.instanceId !== supply.instanceId) : s.inventory, sivenExpedition: { ...s.sivenExpedition, current: nextRun, processedRequestIds: [...s.sivenExpedition.processedRequestIds, requestId].slice(-200) }, relationshipFacets: facets, relationships, worldMemories: [memory, ...s.worldMemories].slice(0, 160), journal: [entry("world", finished ? "Expedíció lezárult" : "Expedíciós döntés", finished ? `${discoveryText} Kimenet: ${status}. Átvehető jutalom: ${rewardGold} arany.` : `${obstacle.title}: ${choice.label}. ${success ? "Sikeres megoldás." : "A döntés kockázata érvényesült."}${supplyName ? ` Felhasználtad: ${supplyName}.` : ""}`), ...s.journal].slice(0, 80), gmMessages: finished ? [gm("A Szem rögzítette a feltárást", discoveryText, status === "failed" ? "warning" : "personal"), ...s.gmMessages].slice(0, 20) : s.gmMessages };
+      narrativeState = syncNarrativeDirector(narrativeState, buildNarrativeContext({ region: nextState.currentRegion, playerIdentity: nextState.identity, relationshipFacets: nextState.relationshipFacets, memories: nextState.worldMemories, npcStates: nextState.npcStates, questStatus: nextState.questStatus, activeQuestId: nextState.trackedQuestId, worldHour: getWorldTime().hour, eyeSignals: nextState.gmMessages.slice(0, 6).map(m => ({ title: m.title, body: m.body, tone: m.tone })) }), stamp());
+      result = { success: true, message: finished ? `Az expedíció ${status === "success" ? "sikeres" : status === "partial" ? "részleges sikerrel" : "kudarccal"} zárult. ${discoveryText}` : `${obstacle.title}: ${success ? "sikerült a választott megoldás" : "a döntés nem hozott teljes eredményt"} (${score}/${difficulty}).${supplyName ? ` Felhasználtad: ${supplyName}.` : ""}` };
+      return { ...nextState, narrativeState };
+    }));
+    return result;
+  }, [update]);
+
+  const retreatSivenExpedition = useCallback((requestId: string) => {
+    let result: { success: boolean; message: string } = { success: false, message: "Nem lehet visszavonulni." };
+    flushSync(() => update(s => {
+      const run = s.sivenExpedition.current;
+      if (!requestId || s.sivenExpedition.processedRequestIds.includes(requestId)) {
+        result = { success: false, message: "Ezt a visszavonulási kérést már feldolgoztuk." };
+        return s;
+      }
+      if (!run || run.status !== "active") {
+        result = { success: false, message: "Nincs folyamatban lévő expedíció." };
+        return s;
+      }
+      const nextRun: SivenExpeditionRun = { ...run, status: "retreated", rewardGold: 0, rewardClaimed: true, discoveryText: "Visszavonultál a Régi Peremről. Az eddig rögzített megfigyelések megmaradnak, újabb jutalom nem jár." };
+      const memory = addMemory({ kind: "world", title: "Visszavonulás a Régi Peremről", text: nextRun.discoveryText, npcId: "siven", region: "outskirts", district: "oldEdge", tags: ["siven-expedition", run.routeId, "retreated"], importance: 2, at: stamp() });
+      let narrativeState = recordDynamicEvent(s.narrativeState, { type: "world_flag", at: stamp(), npcId: "siven", region: "outskirts", tags: ["siven-expedition", run.routeId, "retreated"], summary: "Az expedíciót a játékos megszakította.", importance: 2 });
+      const nextState = { ...s, sivenExpedition: { ...s.sivenExpedition, current: nextRun, processedRequestIds: [...s.sivenExpedition.processedRequestIds, requestId].slice(-200) }, worldMemories: [memory, ...s.worldMemories].slice(0, 160), journal: [entry("world", "Expedíció megszakítva", nextRun.discoveryText), ...s.journal].slice(0, 80), gmMessages: [gm("A Szem rögzítette a visszavonulást", "A döntésed nyomot hagyott. A már felhasznált erőforrás nem tér vissza.", "warning"), ...s.gmMessages].slice(0, 20) };
+      narrativeState = syncNarrativeDirector(narrativeState, buildNarrativeContext({ region: nextState.currentRegion, playerIdentity: nextState.identity, relationshipFacets: nextState.relationshipFacets, memories: nextState.worldMemories, npcStates: nextState.npcStates, questStatus: nextState.questStatus, activeQuestId: nextState.trackedQuestId, worldHour: getWorldTime().hour, eyeSignals: nextState.gmMessages.slice(0, 6).map(m => ({ title: m.title, body: m.body, tone: m.tone })) }), stamp());
+      result = { success: true, message: nextRun.discoveryText };
+      return { ...nextState, narrativeState };
+    }));
+    return result;
+  }, [update]);
+
+  const claimSivenExpeditionReward = useCallback((requestId: string) => {
+    let result: { success: boolean; message: string } = { success: false, message: "Nincs átvehető expedíciós jutalom." };
+    flushSync(() => update(s => {
+      const run = s.sivenExpedition.current;
+      if (!requestId || s.sivenExpedition.processedRequestIds.includes(requestId)) {
+        result = { success: false, message: "Ezt a jutalomátvételi kérést már feldolgoztuk." };
+        return s;
+      }
+      if (!run || !["success", "partial"].includes(run.status) || run.rewardClaimed) {
+        result = { success: false, message: "Ez a jutalom már átvételre került, vagy nincs jutalom." };
+        return s;
+      }
+      const reward = Math.max(0, Math.min(100, Math.floor(run.rewardGold)));
+      const nextRun: SivenExpeditionRun = { ...run, rewardClaimed: true };
+      result = { success: true, message: reward > 0 ? `Átvetted az expedíció ${reward} arany jutalmát.` : "Az expedíció nem hozott átvehető aranyjutalmat; a felfedezés nyoma megmaradt." };
+      return { ...s, gold: s.gold + reward, sivenExpedition: { ...s.sivenExpedition, current: nextRun, processedRequestIds: [...s.sivenExpedition.processedRequestIds, requestId].slice(-200) }, journal: [entry("world", "Expedíciós elszámolás", result.message), ...s.journal].slice(0, 80), gmMessages: [gm("A Szem lezárta az elszámolást", result.message, "personal"), ...s.gmMessages].slice(0, 20) };
+    }));
+    return result;
+  }, [update]);
+
   const useNpcFunction = useCallback((npcId: NpcId, functionId: string, targetId?: string, transactionId?: string) => {
     const isEldraTransaction = npcId === "eldra" && functionId === "fn-eldra" && typeof transactionId === "string" && transactionId.length > 0;
     if (isEldraTransaction && processedEldraTransactions.current.has(transactionId!)) return { success: false, message: "Ezt az alkímiai műveletet már feldolgoztuk." };
@@ -669,7 +864,8 @@ export function useGameStore(): GameState {
           const cost=fn.cost??50; const stat=fn.stat??(fn.kind==="apprentice"?"smithing":"strength"); if(!setGold(cost)){result={success:false,message:`A képzés ára ${cost} arany.`};return s;} const newBase={...next.baseStats,[stat]:Math.min(50,next.baseStats[stat]+1)}; next={...next,gold:next.gold-cost,baseStats:newBase,identity:{...next.identity,affinities:{...next.identity.affinities,trade:fn.kind==="apprentice"?Math.min(100,next.identity.affinities.trade+2):next.identity.affinities.trade,combat:fn.kind==="arenaTraining"?Math.min(100,next.identity.affinities.combat+2):next.identity.affinities.combat}}}; used(); result={success:true,message:`Képzést kaptál: +1 ${stat}.`}; break; }
         case "healing": { const cost=fn.cost??35; if(!setGold(cost)){result={success:false,message:`Az ellátás ára ${cost} arany.`};return s;} const restored=Math.ceil(max*0.20); next={...next,gold:next.gold-cost,health:Math.min(max,next.health+restored)}; used(); result={success:true,message:`Ellátás: +${restored} életerő.`}; break; }
         case "fishing": { const itemId=fn.itemIds?.[0]??"saltFish"; if(next.inventory.length>=80){result={success:false,message:"A táskád tele van."};return s;} next={...next,inventory:[...next.inventory,makeInventoryItem(itemId)]}; used(); result={success:true,message:`Fogtál egyet: ${getItem(itemId).name}.`}; break; }
-        case "trade": case "rareTrade": case "spiceTrade": case "market": case "streetMarket": case "cargo": case "warehouse": case "currency": case "information": case "rumor": case "documents": case "ledger": case "map": case "archive": case "investigation": case "harborMaster": case "security": case "guardPatrol": case "jail": case "doorGuard": case "ruins": case "well": case "social": case "club": case "patronage": case "credit": case "bank": case "guild": case "broker": case "caravan": case "transport": case "sailorHire": case "freeSailing": case "smuggling": case "sailorHire": case "palaceSecurity": case "diplomacy": case "arenaEntry": case "arenaAnnounce": case "challenge": case "weapons": case "arenaAnnounce": case "weapons": case "spiceTrade": case "foodTrade": {
+        case "ruins": { result={success:false,message:"A Régi Perem expedícióját a Siven-adatlapon, a felkészülési panelen indítsd."}; return s; }
+        case "trade": case "rareTrade": case "spiceTrade": case "market": case "streetMarket": case "cargo": case "warehouse": case "currency": case "information": case "rumor": case "documents": case "ledger": case "map": case "archive": case "investigation": case "harborMaster": case "security": case "guardPatrol": case "jail": case "doorGuard": case "well": case "social": case "club": case "patronage": case "credit": case "bank": case "guild": case "broker": case "caravan": case "transport": case "sailorHire": case "freeSailing": case "smuggling": case "sailorHire": case "palaceSecurity": case "diplomacy": case "arenaEntry": case "arenaAnnounce": case "challenge": case "weapons": case "arenaAnnounce": case "weapons": case "spiceTrade": case "foodTrade": {
           const selectedId = targetId?.startsWith("buy:") ? targetId.slice(4) : undefined;
           const gainItem = selectedId && fn.itemIds?.includes(selectedId as ItemId) ? selectedId : fn.itemIds?.[0];
           const item = gainItem ? itemById(gainItem) : undefined;
@@ -774,6 +970,6 @@ export function useGameStore(): GameState {
   const speakNpc = useCallback((npcId: NpcId, topicId?: string) => { let result={success:false,message:"Most nincs új beszélgetési téma."}; update(s=>{const npc=NPCS.find(n=>n.id===npcId); if(!npc||s.currentRegion!==npc.region||!npcRuntimePresent(npc,getWorldTime().hour,s.npcStates[npc.id])) {result={success:false,message:"Az NPC jelenleg nem elérhető."}; return s;} const context=buildNarrativeContext({region:s.currentRegion,playerIdentity:s.identity,relationshipFacets:s.relationshipFacets,memories:s.worldMemories,npcStates:s.npcStates,questStatus:s.questStatus,activeQuestId:s.trackedQuestId,worldHour:getWorldTime().hour,eyeSignals:s.gmMessages.slice(0,6).map(m=>({title:m.title,body:m.body,tone:m.tone}))}); const topics=getAvailableDialogueTopics(context,npcId,Date.now()); const topic=topics.find(t=>t.id===topicId)||topics[0]; if(!topic) return s; const ns=markDialogueTopicSeen(s.narrativeState,npcId,topic.id,Date.now()); const delta=topic.kind==="secret"?{trust:3,respect:2,affection:2,suspicion:-2}:{trust:1,respect:1,affection:1,suspicion:0}; const facets={...s.relationshipFacets,[npcId]:applyFacetDelta(s.relationshipFacets[npcId],delta)}; const memory=addMemory({kind:"npc",title:"Beszélgetés",text:`${npc.name}: ${topic.label}.`,npcId,region:npc.region,district:npc.district,tags:["dialogue",topic.kind],importance:topic.kind==="secret"?3:1,at:stamp()}); result={success:true,message:topic.reason}; return {...s,narrativeState:ns,relationshipFacets:facets,relationships:{...s.relationships,[npcId]:relationshipAggregate(facets[npcId])},worldMemories:[memory,...s.worldMemories].slice(0,160),journal:[entry("world",`${npc.name} mesélt`,topic.reason),...s.journal].slice(0,80),gmMessages:[gm("A Szem figyel",`${npc.name} most megosztott veled valamit: ${topic.label}.`,"personal"),...s.gmMessages].slice(0,20)};}); return result;},[update]);
   const markMessagesSeen = useCallback(() => update(s => ({ ...s, gmMessages: s.gmMessages.map(m => ({ ...m, seen: true })) })), [update]);
   const reset = useCallback(()=>setData(freshState()),[]);
-  return { ...data, consumeItem, rest, takeDamage, useNpcFunction, setName, setAvatar, improveStat, travel, startQuest, setMainQuestFollowing, followQuestChapter, trackQuest, resolveQuest, equip, unequip, buy, buyListing, sell, interactNpc, acceptSideQuest, declineSideQuest, resolveSideQuest, speakNpc, markMessagesSeen, reset, trackSideQuest };
+  return { ...data, consumeItem, rest, takeDamage, useNpcFunction, startSivenExpedition, resolveSivenExpeditionObstacle, retreatSivenExpedition, claimSivenExpeditionReward, setName, setAvatar, improveStat, travel, startQuest, setMainQuestFollowing, followQuestChapter, trackQuest, resolveQuest, equip, unequip, buy, buyListing, sell, interactNpc, acceptSideQuest, declineSideQuest, resolveSideQuest, speakNpc, markMessagesSeen, reset, trackSideQuest };
 }
 export const getReputation = (state: Pick<GameState,"reputationParts">) => reputationScore(state.reputationParts);

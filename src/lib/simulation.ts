@@ -1,4 +1,4 @@
-import type { NpcDefinition, NpcId, QuestChoice, RegionId } from "./types";
+import type { InventoryItem, NpcDefinition, NpcId, QuestChoice, RegionId, SivenExpeditionDecision, SivenExpeditionRouteId, SivenExpeditionState, SivenExpeditionRun, SivenExpeditionStatus, StatId } from "./types";
 
 export const IDENTITY_AXES = [
   "orderFreedom",
@@ -186,4 +186,148 @@ export function npcIsPresent(npc: NpcDefinition, hour: number, runtime?: NpcRunt
   if (runtime?.status === "missing" || runtime?.status === "traveling" || runtime?.status === "disgraced") return false;
   if (npc.startHour === undefined || npc.endHour === undefined) return true;
   return npc.startHour <= npc.endHour ? hour >= npc.startHour && hour < npc.endHour : hour >= npc.startHour || hour < npc.endHour;
+}
+
+
+export type SivenExpeditionChoiceDefinition = {
+  id: string;
+  label: string;
+  description: string;
+  stat: StatId;
+  difficulty: number;
+  risk: "low" | "medium" | "high";
+};
+export type SivenExpeditionObstacleDefinition = {
+  id: string;
+  title: string;
+  description: string;
+  choices: SivenExpeditionChoiceDefinition[];
+};
+export type SivenExpeditionRouteDefinition = {
+  id: SivenExpeditionRouteId;
+  title: string;
+  landmark: string;
+  summary: string;
+  riskLabel: string;
+  riskModifier: number;
+  rewardCeiling: number;
+  obstacles: SivenExpeditionObstacleDefinition[];
+};
+
+export const SIVEN_EXPEDITION_ROUTES: readonly SivenExpeditionRouteDefinition[] = [
+  {
+    id: "sealed-gate",
+    title: "Elfalazott kapu",
+    landmark: "Elfalazott kapu",
+    summary: "Rövidebb, jobban belátható út. A kőillesztések és a régi felületek olvasása kerül előtérbe.",
+    riskLabel: "Alacsony",
+    riskModifier: 0,
+    rewardCeiling: 34,
+    obstacles: [
+      { id: "gate-seam", title: "A fal illesztése", description: "A kövek között keskeny rés fut. El kell döntened, erővel bontod meg, vagy előbb megérted a szerkezetet.", choices: [
+        { id: "read-seam", label: "Megvizsgálom az illesztést", description: "Észlelés és megfigyelés; kisebb kockázat.", stat: "perception", difficulty: 6, risk: "low" },
+        { id: "brace-stone", label: "Megfeszítem a követ", description: "Erőpróba; gyorsabb, de a kő visszaüthet.", stat: "strength", difficulty: 8, risk: "medium" },
+        { id: "find-edge", label: "Keresek egy kerülőt", description: "Túlélés és terepolvasás; időt veszít, de óvatosabb.", stat: "survival", difficulty: 6, risk: "low" },
+      ]},
+      { id: "gate-mark", title: "A kopott jel", description: "A felületen alig kivehető vonások maradtak. A jelentésük nem egyértelmű.", choices: [
+        { id: "trace-mark", label: "Követem a vonásokat", description: "Nyomozás és részletek összekapcsolása.", stat: "investigation", difficulty: 7, risk: "low" },
+        { id: "compare-mark", label: "Régi mintákhoz mérem", description: "Műveltség és türelem; nem minden részlet olvasható.", stat: "lore", difficulty: 7, risk: "low" },
+        { id: "cross-mark", label: "Átkelek a törmeléken", description: "Ügyesség; közvetlenebb, de bizonytalanabb.", stat: "agility", difficulty: 8, risk: "medium" },
+      ]},
+    ],
+  },
+  {
+    id: "weathered-wall",
+    title: "Kopott körfal",
+    landmark: "Kopott körfal",
+    summary: "Hosszabb út a fal mentén. Több terepakadály vár, de több lehetőség nyílik a nyomok összevetésére.",
+    riskLabel: "Közepes",
+    riskModifier: 1,
+    rewardCeiling: 35,
+    obstacles: [
+      { id: "wall-fall", title: "Laza kőréteg", description: "A fal tövében a kövek nem állnak biztosan. A mozdulatod dönti el, mennyi törmeléket indítasz meg.", choices: [
+        { id: "test-stone", label: "Próbát teszek a kövön", description: "Erő és kontroll; közepes kockázat.", stat: "strength", difficulty: 8, risk: "medium" },
+        { id: "steady-step", label: "Biztos lépést keresek", description: "Ügyesség és egyensúly; óvatos megközelítés.", stat: "agility", difficulty: 8, risk: "low" },
+        { id: "read-ground", label: "A talaj nyomait olvasom", description: "Túlélés és terepismeret.", stat: "survival", difficulty: 7, risk: "low" },
+      ]},
+      { id: "wall-echo", title: "Visszhang a körfalnál", description: "A hang nem egyformán tér vissza minden irányból. A döntésed a megfigyelés és a gyors továbbhaladás között áll.", choices: [
+        { id: "listen-echo", label: "Figyelek a visszhangra", description: "Észlelés; több idő, kevesebb kockázat.", stat: "perception", difficulty: 8, risk: "low" },
+        { id: "map-echo", label: "Összevetem az irányokat", description: "Navigáció és térbeli következtetés.", stat: "navigation", difficulty: 9, risk: "medium" },
+        { id: "press-echo", label: "Továbbmegyek a hang irányába", description: "Akarat és kockázatvállalás.", stat: "willpower", difficulty: 10, risk: "high" },
+      ]},
+      { id: "wall-mark", title: "A falon maradt vonal", description: "Egy régi karcolás folytatása megszakad. A nyomot óvatosan kell értelmezned.", choices: [
+        { id: "study-line", label: "Tanulmányozom a karcolást", description: "Műveltség és vizsgálat.", stat: "lore", difficulty: 8, risk: "low" },
+        { id: "inspect-line", label: "Keresem a folytatást", description: "Nyomozás; pontos, de nehéz megoldás.", stat: "investigation", difficulty: 9, risk: "medium" },
+        { id: "climb-line", label: "Felkapaszkodom a töréshez", description: "Ügyesség; nagyobb fizikai kockázat.", stat: "agility", difficulty: 10, risk: "high" },
+      ]},
+    ],
+  },
+  {
+    id: "silent-well",
+    title: "A néma kút környéke",
+    landmark: "A néma kút",
+    summary: "A legbizonytalanabb út. A hangok és a felszín jelei vezetnek; a visszafordulás végig nyitva marad.",
+    riskLabel: "Magas",
+    riskModifier: 2,
+    rewardCeiling: 35,
+    obstacles: [
+      { id: "well-rim", title: "A kút pereme", description: "A perem kövei kopottak. Előbb a biztonságos támaszt kell megtalálnod.", choices: [
+        { id: "secure-rim", label: "Biztos támaszt keresek", description: "Túlélés és óvatosság.", stat: "survival", difficulty: 8, risk: "low" },
+        { id: "brace-rim", label: "Megtartom a súlyt", description: "Állóképesség; megterhelő megoldás.", stat: "endurance", difficulty: 10, risk: "medium" },
+        { id: "read-rim", label: "Megvizsgálom a kopást", description: "Észlelés és részletfigyelem.", stat: "perception", difficulty: 9, risk: "low" },
+      ]},
+      { id: "well-echo", title: "A visszhang iránya", description: "A hang irányt adhat, de a mélységét nem mutatja meg. Nem kell mindenáron követned.", choices: [
+        { id: "listen-well", label: "Hallgatózom", description: "Észlelés; lassú, óvatos döntés.", stat: "perception", difficulty: 10, risk: "low" },
+        { id: "navigate-well", label: "Irányt számolok", description: "Navigáció; nehezebb következtetés.", stat: "navigation", difficulty: 11, risk: "medium" },
+        { id: "push-well", label: "Kockáztatok és továbbmegyek", description: "Akarat; nagyobb esélyű visszaesés.", stat: "willpower", difficulty: 12, risk: "high" },
+      ]},
+      { id: "well-surface", title: "A felszín alatti jel", description: "A kő felületén egy ismerősnek tűnő vonás bukkan elő. A jelentése még nem bizonyított.", choices: [
+        { id: "document-sign", label: "Rögzítem a mintát", description: "Nyomozás; a megfigyelés fontosabb a gyorsaságnál.", stat: "investigation", difficulty: 10, risk: "low" },
+        { id: "recall-sign", label: "Régi tudáshoz mérem", description: "Műveltség és emlékezet.", stat: "lore", difficulty: 11, risk: "medium" },
+        { id: "reach-sign", label: "Közelebb nyúlok", description: "Ügyesség; közvetlen, de kockázatos.", stat: "agility", difficulty: 12, risk: "high" },
+      ]},
+    ],
+  },
+];
+
+export function createInitialSivenExpeditionState(): SivenExpeditionState {
+  return { current: null, history: [], processedRequestIds: [] };
+}
+
+export function sanitizeSivenExpeditionState(value: unknown): SivenExpeditionState {
+  const base = createInitialSivenExpeditionState();
+  if (!value || typeof value !== "object" || Array.isArray(value)) return base;
+  const raw = value as Record<string, unknown>;
+  const routeIds: SivenExpeditionRouteId[] = ["sealed-gate", "weathered-wall", "silent-well"];
+  const statuses: SivenExpeditionStatus[] = ["active", "success", "partial", "retreated", "failed"];
+  const cleanRun = (candidate: unknown): SivenExpeditionRun | null => {
+    if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return null;
+    const run = candidate as Record<string, unknown>;
+    if (typeof run.id !== "string" || typeof run.startedAt !== "string" || !routeIds.includes(run.routeId as SivenExpeditionRouteId) || !statuses.includes(run.status as SivenExpeditionStatus)) return null;
+    const decisions = Array.isArray(run.decisions) ? run.decisions.filter((v): v is SivenExpeditionDecision => {
+      if (!v || typeof v !== "object") return false;
+      const d = v as Record<string, unknown>;
+      return typeof d.obstacleId === "string" && typeof d.choiceId === "string" && typeof d.stat === "string" && typeof d.score === "number" && typeof d.difficulty === "number" && typeof d.success === "boolean" && typeof d.usedSupply === "boolean";
+    }).slice(0, 12) : [];
+    const selectedGear: InventoryItem[] = Array.isArray(run.selectedGear) ? run.selectedGear.filter((v): v is InventoryItem => !!v && typeof v === "object" && typeof (v as Record<string,unknown>).instanceId === "string" && typeof (v as Record<string,unknown>).itemId === "string").slice(0, 5) : [];
+    return {
+      id: run.id,
+      startedAt: run.startedAt,
+      routeId: run.routeId as SivenExpeditionRouteId,
+      selectedGear,
+      selectedSupplyInstanceId: typeof run.selectedSupplyInstanceId === "string" ? run.selectedSupplyInstanceId : null,
+      obstacleIndex: Math.max(0, Math.min(3, Math.floor(typeof run.obstacleIndex === "number" ? run.obstacleIndex : 0))),
+      resolvedObstacleIds: Array.isArray(run.resolvedObstacleIds) ? run.resolvedObstacleIds.filter((x): x is string => typeof x === "string").slice(0, 3) : [],
+      decisions,
+      status: run.status as SivenExpeditionStatus,
+      rewardGold: Math.max(0, Math.min(100, Math.floor(typeof run.rewardGold === "number" ? run.rewardGold : 0))),
+      rewardClaimed: Boolean(run.rewardClaimed),
+      discoveryText: typeof run.discoveryText === "string" ? run.discoveryText.slice(0, 500) : "",
+    };
+  };
+  return {
+    current: cleanRun(raw.current),
+    history: Array.isArray(raw.history) ? raw.history.map(cleanRun).filter((v): v is SivenExpeditionRun => v !== null).slice(-40) : [],
+    processedRequestIds: Array.isArray(raw.processedRequestIds) ? raw.processedRequestIds.filter((v): v is string => typeof v === "string").slice(-200) : [],
+  };
 }
