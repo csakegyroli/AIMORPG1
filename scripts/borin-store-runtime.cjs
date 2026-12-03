@@ -219,6 +219,20 @@ try {
     assertCountDelta(before.inventory, after.inventory, deltas, "full-bag craft delta");
   }
 
+  // A full bag without sufficient recipe inputs must reject atomically (the capacity
+  // check itself is net-of-consumption, so a full bag WITH inputs is covered above).
+  {
+    const filler = ITEMS.find(item => !isForgeProtectedItem(item) && !craftRecipe.some(req => req.id === item.id));
+    assert.ok(filler);
+    const items = [];
+    while (items.length < 80) items.push(instance(filler.id, "craft-full-missing", items.length));
+    const { render, game } = makeFixture(items, "craft-full-missing");
+    const before = snapshot(game);
+    const result = submit(game, "craft:" + craftTarget.id, "borin-runtime-craft-full-missing-001");
+    assert.equal(result.success, false);
+    unchanged(before, snapshot(render()), "full inventory with insufficient craft inputs");
+  }
+
   // 4. Successful dismantle removes the selected instance and adds exactly the helper yields.
   let dismantledInstanceId;
   {
@@ -268,6 +282,33 @@ try {
       if (original === undefined) delete dismantleTarget.questItem;
       else dismantleTarget.questItem = original;
     }
+  }
+
+  {
+    const original = dismantleTarget.legalStatus;
+    dismantleTarget.legalStatus = "evidence";
+    try {
+      const selected = instance(dismantleTarget.id, "historical", 0);
+      const { render, game } = makeFixture([selected], "historical");
+      const before = snapshot(game);
+      const result = submit(game, selected.instanceId, "borin-runtime-historical-001");
+      assert.equal(result.success, false, "historical/evidence equipment must be rejected");
+      unchanged(before, snapshot(render()), "historical/evidence equipment");
+    } finally {
+      if (original === undefined) delete dismantleTarget.legalStatus;
+      else dismantleTarget.legalStatus = original;
+    }
+  }
+
+  // Duplicate instance IDs are sanitized by the real Store hydration path.
+  {
+    const duplicated = instance(dismantleTarget.id, "duplicate-instance", 0);
+    const duplicateCopy = { itemId: craftTarget.id, instanceId: duplicated.instanceId };
+    const { render, game } = makeFixture([duplicated, duplicateCopy], "duplicate-instance");
+    assert.equal(game.inventory.filter(item => item.instanceId === duplicated.instanceId).length, 1);
+    const result = submit(game, duplicated.instanceId, "borin-runtime-duplicate-instance-001");
+    assert.equal(result.success, true);
+    assert.equal(render().inventory.some(item => item.instanceId === duplicated.instanceId), false);
   }
 
   // 6. Actual 80-item dismantle capacity boundary: outputs do not partially append.
