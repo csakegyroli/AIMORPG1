@@ -143,7 +143,8 @@ try{
   for(let i=0;i<3;i++){const route=SIVEN_EXPEDITION_ROUTES.find(r=>r.id==="weathered-wall");const choice=route.obstacles[i].choices[0];const r=choose(game,"weathered-wall",i,choice.id,false);assert.equal(r.success,true,r.message);game=renderStore();}
   assert.equal(game.sivenExpedition.current.status,"success");
   assert.ok(game.sivenExpedition.current.rewardGold>0);
-  pass("high-stat prepared expedition reaches the distinct successful outcome");
+  assert.ok(game.sivenExpedition.current.rewardGold<40,"No successful run may return more than the existing 40-gold entry cost");
+  pass("high-stat prepared expedition reaches success, but the reward cap prevents repeatable gold profit");
 
   const successGold=game.gold;
   const successClaim=game.claimSivenExpeditionReward(request("success-claim"));
