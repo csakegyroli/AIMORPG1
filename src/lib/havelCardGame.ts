@@ -13,8 +13,8 @@ export const HAVEL_EMPTY_STATE: HavelCardGameState = {
   lastResult: "",
 };
 
-const card = (suit: HavelCard["suit"], rank: number): HavelCard => ({ id: `${suit}-${rank}`, suit, rank });
-const deck = (): HavelCard[] => HAVEL_SUITS.flatMap(suit => [1,2,3,4,5].map(rank => card(suit, rank)));
+const card = (suit: HavelCard["suit"], rank: 1 | 2 | 3 | 4 | 5): HavelCard => ({ id: `${suit}-${rank}`, suit, rank });
+const deck = (): HavelCard[] => HAVEL_SUITS.flatMap(suit => ([1,2,3,4,5] as const).map(rank => card(suit, rank)));
 const mulberry32 = (seed: number) => () => {
   let t = seed += 0x6D2B79F5;
   t = Math.imul(t ^ (t >>> 15), t | 1);
@@ -176,16 +176,20 @@ export function sanitizeHavelCardGame(value: unknown, fallback: HavelCardGameSta
   const validHistory = history.every(item => item && typeof item === "object" && Number.isInteger((item as HavelTrickHistory).trickNumber) && validCard((item as HavelTrickHistory).playerCard) && validCard((item as HavelTrickHistory).havelCard) && ["player","havel"].includes((item as HavelTrickHistory).winner));
   if (!validHistory) return fallback;
   const current = raw.currentTrick;
-  if (current !== null && (!current || typeof current !== "object" || !["player","havel"].includes((current as any).leader) || ![null,undefined].includes((current as any).playerCard) && !validCard((current as any).playerCard) || ![null,undefined].includes((current as any).havelCard) && !validCard((current as any).havelCard))) return fallback;
-  const allCards = [...raw.playerHand, ...raw.havelHand, ...history.flatMap(item => [(item as HavelTrickHistory).playerCard,(item as HavelTrickHistory).havelCard]), ...(current ? [(current as any).playerCard,(current as any).havelCard].filter(Boolean) : [])] as HavelCard[];
+  const currentRecord = current !== null && typeof current === "object" && !Array.isArray(current) ? current as Record<string, unknown> : null;
+  if (current !== null && (!currentRecord || !["player","havel"].includes(String(currentRecord.leader)) ||
+    !(currentRecord.playerCard == null || validCard(currentRecord.playerCard)) ||
+    !(currentRecord.havelCard == null || validCard(currentRecord.havelCard)))) return fallback;
+  const currentCards = currentRecord ? [currentRecord.playerCard, currentRecord.havelCard].filter(validCard) : [];
+  const allCards = [...raw.playerHand, ...raw.havelHand, ...history.flatMap(item => [(item as HavelTrickHistory).playerCard,(item as HavelTrickHistory).havelCard]), ...currentCards] as HavelCard[];
   if (new Set(allCards.map(item => item.id)).size !== allCards.length) return fallback;
   const challengeRaw = raw.challenge;
   if (!challengeRaw || typeof challengeRaw !== "object") return fallback;
   const challenge = challengeRaw as HavelCardGameState["challenge"];
   if (![challenge.playerWins,challenge.havelWins,challenge.draws,challenge.completedMatches].every(n => Number.isInteger(n) && n >= 0)) return fallback;
   if (raw.phase === "playing" && (!raw.matchId || typeof raw.matchId !== "string" || !Number.isInteger(raw.trickNumber) || (raw.trickNumber as number) < 1 || (raw.trickNumber as number) > 5 ||
-    raw.playerHand.length + history.length + (current && (current as any).playerCard ? 1 : 0) !== 5 ||
-    raw.havelHand.length + history.length + (current && (current as any).havelCard ? 1 : 0) !== 5)) return fallback;
+    raw.playerHand.length + history.length + (currentRecord?.playerCard ? 1 : 0) !== 5 ||
+    raw.havelHand.length + history.length + (currentRecord?.havelCard ? 1 : 0) !== 5)) return fallback;
   return {
     ...fallback, ...raw,
     mode: raw.mode as HavelGameMode | null,
