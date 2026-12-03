@@ -3,19 +3,19 @@ export type ShipmentAction="accept"|"hold"|"reject";
 export type ShipmentBucket="remaining"|"held";
 export type ShipmentLine={id:string;itemId:string;sourceLot:string;declaredQuantity:number;acceptedQuantity:number;rejectedQuantity:number;heldQuantity:number;remainingQuantity:number};
 export type ShipmentEvent={id:string;shipmentId:string;lineId:string;eventType:"dispatched"|"accepted"|"held"|"rejected"|"hold_released_accepted"|"hold_released_rejected";quantity:number;fromHolder:ShipmentHolder;toHolder:ShipmentHolder;actor:string;transactionId:string;timestamp:number};
-export type Shipment={id:string;senderRef:string;recipientRef:string;status:"dispatched"|"in_progress"|"completed";manifestLines:ShipmentLine[];custodyEvents:ShipmentEvent[];createdAt:number;updatedAt:number};
-export type ShipmentState={shipments:Record<string,Shipment>;transactions:Record<string,{payload:string;result:"committed";eventIds:string[]}>};
+export type Shipment={id:string;senderRef:string;recipientRef:string;status:"dispatched"|"in_progress"|"completed";manifestLines:ShipmentLine[];custodyEvents:ShipmentEvent[];transactions:Record<string,{payload:string;result:"committed";eventIds:string[]}>;createdAt:number;updatedAt:number};
+export type ShipmentState={shipments:Record<string,Shipment>};
 export type NewShipmentLine={id:string;itemId:string;sourceLot:string;declaredQuantity:number};
 export type ShipmentCommandResult={success:boolean;message:string;state:ShipmentState;changed:boolean;duplicate?:boolean;collision?:boolean};
 const positive=(v:unknown):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>0;
 const nonnegative=(v:unknown):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0;
 const statusOf=(lines:ShipmentLine[]):Shipment["status"]=>lines.every(x=>x.remainingQuantity===0&&x.heldQuantity===0)?"completed":lines.some(x=>x.acceptedQuantity+x.rejectedQuantity+x.heldQuantity>0)?"in_progress":"dispatched";
-export function createEmptyShipmentState():ShipmentState{return{shipments:{},transactions:{}}}
+export function createEmptyShipmentState():ShipmentState{return{shipments:{}}}
 export function createShipment(id:string,lines:NewShipmentLine[],known:readonly string[],now=Date.now(),senderRef="gate-city-supplier",recipientRef="gate-city-warehouse"):Shipment|null{
  if(!id.trim()||!senderRef.trim()||!recipientRef.trim()||!lines.length)return null;
  const seen=new Set<string>(),manifestLines:ShipmentLine[]=[];
  for(const x of lines){if(!x.id.trim()||seen.has(x.id)||!known.includes(x.itemId)||!positive(x.declaredQuantity)||!x.sourceLot.trim())return null;seen.add(x.id);manifestLines.push({...x,acceptedQuantity:0,rejectedQuantity:0,heldQuantity:0,remainingQuantity:x.declaredQuantity})}
- const shipment:Shipment={id,senderRef,recipientRef,status:"dispatched",manifestLines,custodyEvents:[],createdAt:now,updatedAt:now};
+ const shipment:Shipment={id,senderRef,recipientRef,status:"dispatched",manifestLines,custodyEvents:[],transactions:{},createdAt:now,updatedAt:now};
  for(const line of manifestLines)shipment.custodyEvents.push({id:`${id}:dispatch:${line.id}`,shipmentId:id,lineId:line.id,eventType:"dispatched",quantity:line.declaredQuantity,fromHolder:"shipper",toHolder:"gate-city-intake",actor:"system",transactionId:`${id}:dispatch`,timestamp:now});
  return shipment;
 }
@@ -40,9 +40,9 @@ export function normalizeShipmentState(raw:unknown,known:readonly string[]):Ship
 export function applyShipmentLineAction(state:ShipmentState,input:{shipmentId:string;lineId:string;action:ShipmentAction;quantity:number;transactionId:string;bucket?:ShipmentBucket;actor?:string},known:readonly string[],now=Date.now()):ShipmentCommandResult{
  const bucket=input.bucket??"remaining",payload=JSON.stringify({shipmentId:input.shipmentId,lineId:input.lineId,action:input.action,quantity:input.quantity,bucket,actor:input.actor??"damar"});
  if(!input.transactionId?.trim())return{success:false,message:"Hiányzó tranzakcióazonosító.",state,changed:false};
- const prior=state.transactions[input.transactionId];if(prior){if(prior.payload!==payload)return{success:false,message:"Tranzakcióütközés: az azonosító már más művelethez tartozik.",state,changed:false,collision:true};return{success:true,message:"Ez a művelet már rögzítve lett; nem történt újabb átadás.",state,changed:false,duplicate:true}}
  if(!["accept","hold","reject"].includes(input.action)||!["remaining","held"].includes(bucket))return{success:false,message:"Érvénytelen raktári művelet vagy custody forrás.",state,changed:false};
  const shipment=state.shipments[input.shipmentId];if(!shipment)return{success:false,message:"Ismeretlen szállítmány.",state,changed:false};
+ const prior=shipment.transactions[input.transactionId];if(prior){if(prior.payload!==payload)return{success:false,message:"Tranzakcióütközés: az azonosító már más művelethez tartozik.",state,changed:false,collision:true};return{success:true,message:"Ez a művelet már rögzítve lett; nem történt újabb átadás.",state,changed:false,duplicate:true}}
  const line=shipment.manifestLines.find(x=>x.id===input.lineId);if(!line)return{success:false,message:"Ismeretlen manifest sor.",state,changed:false};
  if(!known.includes(line.itemId))return{success:false,message:"A manifest sor ismeretlen tárgyra hivatkozik.",state,changed:false};
  if(!positive(input.quantity))return{success:false,message:"A mennyiség pozitív egész szám legyen.",state,changed:false};
@@ -56,7 +56,8 @@ export function applyShipmentLineAction(state:ShipmentState,input:{shipmentId:st
  const eventId=`${input.transactionId}:custody:1`,event:ShipmentEvent={id:eventId,shipmentId:shipment.id,lineId:line.id,eventType:type,quantity:input.quantity,fromHolder:from,toHolder:to,actor:input.actor??"damar",transactionId:input.transactionId,timestamp:now};
  const lines=shipment.manifestLines.map(x=>x.id===line.id?next:x),updated:Shipment={...shipment,manifestLines:lines,custodyEvents:[...shipment.custodyEvents,event],status:statusOf(lines),updatedAt:now};
  const outcome=input.action==="accept"?"a Gate City raktár custody-jába került":input.action==="hold"?"ellenőrzési zárolásba került":"visszakerült a szállító custody-jába";
- const nextState={shipments:{...state.shipments,[shipment.id]:updated},transactions:{...state.transactions,[input.transactionId]:{payload,result:"committed" as const,eventIds:[eventId]}}};
+ updated.transactions={...shipment.transactions,[input.transactionId]:{payload,result:"committed" as const,eventIds:[eventId]}};
+ const nextState={shipments:{...state.shipments,[shipment.id]:updated}};
  return{success:true,message:`${input.quantity} egység ${outcome}. A játékos inventoryja és aranya nem változott.`,state:nextState,changed:true};
 }
 
