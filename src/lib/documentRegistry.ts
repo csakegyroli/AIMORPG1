@@ -6,7 +6,7 @@ export type LenaDocumentView = {
   documentId: string; title: string; issuer: string | null; origin: string | null;
   itemId: string; sourceReference: string | null; issueData: string | null; sealIdentifier: string | null;
   authenticityStatus: "unverified" | "verified" | "rejected" | "inconclusive";
-  custody: DocumentCustodyReference | null; verification: DocumentVerificationRecord | null;
+  custody: DocumentCustodyReference | null; custodyChain: DocumentCustodyReference[]; verification: DocumentVerificationRecord | null;
 };
 
 export function createInitialDocumentRegistryState(): DocumentRegistryState { return { verifications: {} }; }
@@ -39,6 +39,19 @@ function custodyFor(itemId: string, inventory: InventoryItem[], shipments: Shipm
   return null;
 }
 
+function custodyChainFor(itemId: string, inventory: InventoryItem[], shipments: ShipmentState): DocumentCustodyReference[] {
+  const instance = inventory.find(entry => entry.itemId === itemId);
+  if (instance) return [{ kind: "player_inventory", referenceId: instance.instanceId, holder: "player_inventory" }];
+  for (const shipment of Object.values(shipments.shipments)) {
+    const line = shipment.manifestLines.find(entry => entry.itemId === itemId);
+    if (!line) continue;
+    const events = shipment.custodyEvents.filter(entry => entry.lineId === line.id);
+    if (!events.length) return [{ kind: "shipment", referenceId: shipment.id, shipmentId: shipment.id, manifestLineId: line.id, holder: "unknown" }];
+    return events.map(event => ({ kind: "shipment", referenceId: shipment.id, shipmentId: shipment.id, manifestLineId: line.id, custodyEventId: event.id, holder: event.toHolder }));
+  }
+  return [];
+}
+
 export function getDocumentRegistryView(state: DocumentRegistryState, inventory: InventoryItem[], shipments: ShipmentState): LenaDocumentView[] {
   return LENA_DOCUMENT_SOURCES.map(source => {
     const item = ITEMS.find(candidate => candidate.id === source.itemId);
@@ -48,7 +61,7 @@ export function getDocumentRegistryView(state: DocumentRegistryState, inventory:
       origin: item?.origin ?? null, itemId: source.itemId, sourceReference: source.sourceReference,
       issueData: source.issueData, sealIdentifier: source.sealIdentifier,
       authenticityStatus: verification?.status ?? "unverified",
-      custody: custodyFor(source.itemId, inventory, shipments), verification,
+      custody: custodyFor(source.itemId, inventory, shipments), custodyChain: custodyChainFor(source.itemId, inventory, shipments), verification,
     };
   });
 }
