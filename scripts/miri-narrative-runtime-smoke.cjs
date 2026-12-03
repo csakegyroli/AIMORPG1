@@ -194,6 +194,9 @@ for (const [npcId, absentHour] of [["vera", 20], ["cador", 17]]) {
   const failed = speakNpcState(initial, "vera", "vera:intro", 1000, 20);
   assert.equal(failed.result.success, false);
   assert.deepEqual(failed.state, initial, "unavailable/aborted dialogue must not persist a reward or seen flag");
+  const invalidTopic = speakNpcState(initial, "vera", "vera:secret", 1500, 12);
+  assert.equal(invalidTopic.result.success, false);
+  assert.deepEqual(invalidTopic.state, initial, "a locked/invalid requested topic must not fall back to intro and grant a reward");
 
   const first = speakNpcState(initial, "vera", "vera:intro", 2000, 12);
   assert.equal(first.result.success, true);
