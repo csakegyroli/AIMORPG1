@@ -49,3 +49,52 @@
 ### Következő lépés
 
 Eldra alkímiai tranzakcióinak célzott tesztelése és a fennmaradó, központilag jóváhagyott helyi funkciók folytatása. Siven csak Eldra lezárása után következhet.
+
+
+## 2026-12-03 — Eldra / 2. implementációs munkacsomag
+
+- **Aktív NPC:** Eldra
+- **Branch:** `old-edge/phase-2-eldra`
+- **Kiinduló állapot:** az első hullám öt commitja megőrizve; új branch nem készült.
+- **Specifikációs referencia:** `old-edge/phase-1-specification` (nem módosult)
+
+### Commitolt fejlesztés
+
+1. **`eb52ee46635c7e7ea8177137231a9a39d3fbbba1`** — [alkímiai készlet és tonic használhatóság UI](https://github.com/csakegyroli/AIMORPG1/commit/eb52ee46635c7e7ea8177137231a9a39d3fbbba1)
+   - Az Inventory részletező panel most már megjeleníti az Erőfőzet meglévő `tempStrength` hatását és az `Elfogyasztom` műveletet.
+   - A művelet a meglévő `game.consumeItem(instanceId)` útvonalat hívja; nem jött létre külön consumable-rendszer.
+   - A Rúnás erősítő oldatnál a UI egyértelműsíti, hogy Eldra műhelyében, felszerelt tárgyon kell alkalmazni; nem kínálja közvetlen táskabeli fogyasztásra.
+   - A Holdlevél és Parázsgyökér alapanyagként jelenik meg, és a felület jelzi, hogy jelenleg nincs hozzájuk jóváhagyott alkímiai recept.
+   - Eldra készletében minden tárgynál látható a játékos aktuális darabszáma.
+   - A vásárlás gomb elégtelen arany vagy megtelt inventory esetén letiltott, a hiány oka látható.
+   - Infusionnél a felszerelés célpontjai csak akkor aktiválhatók, ha a játékosnak van Rúnás erősítő oldata; a már erősített tárgy és az üres felszerelés is külön visszajelzést kap.
+
+2. **`de50d509867076fca9d18fb1925874d28bcbd3a7`** — [vásárlási előfeltételek UI-visszajelzése](https://github.com/csakegyroli/AIMORPG1/commit/de50d509867076fca9d18fb1925874d28bcbd3a7)
+   - A vásárlási művelet előre jelzi a hiányzó aranyat vagy a 80/80 inventory-kapacitást, és ilyen állapotban letiltja a gombot.
+
+### Játékban használható eredmény
+
+- A megvásárolt Erőfőzet kiválasztható az Inventoryban, és az eredeti fogyasztási rendszerrel használható.
+- A meglévő store-logika szerint a tonic +1 Erőt ad egy órára, elfogyasztja a kiválasztott itempéldányt, és az új adag a meglévő azonos buffot frissíti, nem halmozza.
+- A Rúnás erősítő oldat Eldra felületéről, meglévő felszerelt itemre alkalmazható; az aktuális runtime 30 perc, +1 Erő, a fogyasztott oldat a közös inventoryból tűnik el.
+- A Holdlevél és Parázsgyökér megvásárolható és a közös inventoryban tartható alapanyag; tényleges alkímiai receptjük nincs implementálva.
+
+### Nem módosított / nyitott kérdések
+
+- Nem került be új recept, item, output, stat vagy hatás.
+- A Holdlevél és Parázsgyökér receptjei, mennyiségei és elkészítési szabályai továbbra sincsenek jóváhagyva.
+- Az infusion 30/60 perces eltérése továbbra is nyitott központi döntés; a jelenlegi 30 perces runtime-ot ez a hullám nem módosította.
+- A store fogyasztási és infusion-szabályai nem lettek átírva; a munkacsomag a meglévő funkciók használhatóságát és előfeltétel-visszajelzését javította.
+- Expedíciós/felfedezési új állapot, Siven és Maela implementáció nem történt.
+
+### Tesztállapot
+
+- GitHub Actions `push` workflow-run lekérdezés a legutóbbi commitra: **nem adott vissza futást**.
+- `npm test`: nem futtatva.
+- `npm run lint`: nem futtatva.
+- `npm run build`: nem futtatva.
+- A GitHub fájlmódosítási integráció nem biztosított helyi futtatható checkoutot vagy Node-környezetet, ezért tesztpasszt nem állítok.
+
+### Következő konkrét lépés
+
+A branch checkoutban futtass célzott UI/store ellenőrzést és a teljes `npm test` + `npm run lint` csomagot; különösen ellenőrizd a tonic fogyasztását, a buff frissítését, a rune infusion előfeltételeit és a vásárlási korlátokat. Az alkímiai receptmotor csak jóváhagyott receptadatok birtokában bővíthető. Siven csak Eldra lezárása után következhet.
