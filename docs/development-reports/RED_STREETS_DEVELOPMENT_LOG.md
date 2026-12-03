@@ -50,3 +50,68 @@ A referencia-dokumentum saját státusza továbbra is **SPECIFICATION IN PROGRES
 ### Következő lépés
 
 Miri lead-témáinak, forrásminőségi átmeneteinek és keresztellenőrzési kimeneteinek jóváhagyott, konkrét adatainak rögzítése után a Miri-interakció bővíthető a meglévő NPC-, kapcsolat-, memória- és questrendszereken belül. Havel munkája csak Miri lezárása után indulhat.
+
+
+---
+
+## 2026-12-03 — Miri / második implementációs hullám
+
+**Aktív NPC:** Miri  
+**Branch:** `red-streets/phase-2-miri`  
+**Kiinduló HEAD átvéve:** `eaacfbd06648f0238e3eed785dad2fe3dd09d1bb`  
+**Mód:** meglévő implementáció folytatása; új branch és merge nem történt.
+
+### Elvégzett fejlesztés
+
+- A korábbi hálózatbemutató és ismétlésvédelem változatlanul megmaradt.
+- Miri egy stabil azonosítójú információs nyomot tud felvenni a játékos birtokában lévő, már létező bizonyítékból: `blackCoin`, `blackCoinLedgerFragment`, `blackArchiveIndex`.
+- A nyom azonosítója: `miri-black-coin-pattern`. A felvétel a meglévő `worldMemories` rendszerben tárolódik, és ismételt felvételkor nem ad új jutalmat.
+- A nyom minősége a specifikáció szerinti 0–2 szinten jelenik meg: 0 = pletyka/ellenőrizetlen, 1 = megerősített, 2 = ellenőrzött.
+- A minőség kizárólag a meglévő, feltárható NPC-forrásokból származik: Vera fekete szegélyű érméről szóló személyes észlelése és Cador régi könyvben talált mintázata. A források a meglévő dialogue runtime titok-témáján keresztül nyithatók meg; a tényleges szöveg az authored `NPC_STORIES` adatokból jelenik meg.
+- Rovan eltűnt bizonyítékládájáról szóló titka külön őrségi szálként jelenik meg. Nem emeli a fekete szegélyű érme nyomának minőségét, mert a jelenlegi authored adatok nem kapcsolják közvetlenül a két tényt.
+- A játékos a már feltárt forrásokról egyszer adhat visszajelzést: a források kilétének védelme Miri bizalmát +1-gyel, felfedése −1-gyel módosítja. A döntés a meglévő relationship facets és world memories rendszerben rögzül; ismétlés nem lehetséges.
+- Az ellentmondó források hiánya explicit módon látható; nincs kitalált cáfolat.
+- Az általános pletyka-adatkészlet jelenleg nem található a forrásban. A UI ezt jelzi, és nem gyárt hírt.
+- A 10/20/30 aranyas költségek a specifikációban javaslatként szerepelnek, ezért ebben a hullámban nincs információvásárlás vagy aranylevonás.
+- Nem jött létre párhuzamos információs, bizonyíték- vagy quest-adatmodell; a meglévő `NPC_STORIES`, `NPCS`, dialogue runtime, `worldMemories`, inventory és relationship facets használatban maradtak.
+
+### Módosított forrásfájlok
+
+- `src/lib/store.ts`
+- `src/components/GameClient.tsx`
+- `scripts/miri-smoke.cjs`
+
+### Commitok
+
+1. `d04d08b644f1bb8c5f1d30b13a3ad27ce6104e6a` — [Bizonyítékhoz kötött Miri lead és forrásvédelmi döntés](https://github.com/csakegyroli/AIMORPG1/commit/d04d08b644f1bb8c5f1d30b13a3ad27ce6104e6a)
+2. `25dd4daee51eb17cea6bf0964ffd4141d796d2bf` — [Forráshálózati és keresztellenőrzési UI](https://github.com/csakegyroli/AIMORPG1/commit/25dd4daee51eb17cea6bf0964ffd4141d796d2bf)
+3. `78c819cbca430475db65283cc37989f8f5b27456` — [Célzott Miri második hullámos smoke tesztek](https://github.com/csakegyroli/AIMORPG1/commit/78c819cbca430475db65283cc37989f8f5b27456)
+4. `e2b0f74bf0d4f0b8a27e0fe963a46791be461a73` — [Ellentmondó forrás hiányának jelzése](https://github.com/csakegyroli/AIMORPG1/commit/e2b0f74bf0d4f0b8a27e0fe963a46791be461a73)
+5. `f96ae8942ec16a3e71d64559c2f3af1b0a8b7d9e` — [Ellentmondó forrás ellenőrzésének tesztje](https://github.com/csakegyroli/AIMORPG1/commit/f96ae8942ec16a3e71d64559c2f3af1b0a8b7d9e)
+
+### Játékban használható eredmény
+
+- A játékos a meglévő Fekete Érme-bizonyítékát felveheti Miri hálózati jegyzékébe.
+- A Vera és Cador által már feltárt személyes források alapján a nyom 0–2 közötti minősége automatikusan frissül.
+- Rovan külön őrségi információs kapcsolódási pontja megjelenik, de nem hamisítja meg a bizonyíték értékelését.
+- A forrásvédelemről vagy forrásfelfedésről szóló játékosdöntés egyszeri, tartós kapcsolati következménnyel jár.
+
+### Tesztállapot
+
+- GitHubról újraolvasott forrásokon végzett célzott statikus ellenőrzés: **16/16 PASS**.
+- A teszt ellenőrzi a meglévő NPC-bekötést, az első hullám megőrzését, az item-ID-k korlátozását, a stabil leadId-t, az ismétlésvédelmet, a 0–2 forrásminőséget, a dialogue runtime használatát, Rovan elkülönítését, a forrásvédelmi döntés idempotenciáját és a közös adatmodell változatlanságát.
+- A `npm run test:miri`, `npm run lint` és `npm run build` nem futott le. A helyi GitHub-klónozási kísérlet DNS-feloldási hibával megállt (`Could not resolve host: github.com`); ezért futtatott Node/TypeScript/build eredményt nem állítunk.
+- A statikus ellenőrzés nem helyettesíti a tényleges Node-futtatást és a böngészős UI-tesztet.
+
+### Fennmaradó függőségek
+
+- A specifikációban említett általános pletykák konkrét lead-témái és forrásszövegei nincsenek authored adatként jelen a jelenlegi mentésben.
+- A 10/20/30 gold információs árak továbbra is javaslatok, nem elfogadott gazdasági értékek.
+- Rovan őrségi bizonyítékládája külön nyom; nincs igazolt közvetlen adatkapcsolata a Fekete Érme leadhez.
+- A források titok-témái a meglévő dialogue runtime bizalmi feltételeihez kötöttek.
+- Nincs jelenleg rögzített ellentmondó forrás; ezért a rendszer nem állít elő ellentmondást.
+- A tényleges futtatás (Miri smoke teszt, lint, build) és a játékbeli UI-próba továbbra is szükséges.
+
+### Következő lépés
+
+A tényleges Node/TypeScript/build tesztek futtatása elérhető környezetben, majd Miri megmaradt információs témáinak bővítése csak már authored, forrással rendelkező adatokkal. Havel implementációja Miri lezárása előtt nem indulhat.
