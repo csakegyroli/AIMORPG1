@@ -8,7 +8,7 @@ const { chromium } = require("playwright");
 
 const root = process.cwd();
 const port = Number(process.env.VELKA_E2E_PORT || 3241);
-const baseUrl = \`http://127.0.0.1:\${port}\`;
+const baseUrl = `http://127.0.0.1:${port}`;
 const SAVE_KEY = "aimorpg-final-demo-v1-29";
 let server;
 let browser;
@@ -97,7 +97,7 @@ async function main() {
   const inventory = [];
   let nextId = 0;
   const add = (itemId, count) => {
-    for (let i = 0; i < count; i++) inventory.push({ itemId, instanceId: \`velka-browser-\${itemId}-\${nextId++}\` });
+    for (let i = 0; i < count; i++) inventory.push({ itemId, instanceId: `velka-browser-${itemId}-${nextId++}` });
   };
   // Exact authored materials for the existing paddedArmor/shield/boots recipes.
   add("workshopIron", 6);
