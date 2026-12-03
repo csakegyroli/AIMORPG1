@@ -146,7 +146,7 @@ try {
   assert.ok(zoraStoreSource.includes("zoraPurchaseCooldown") && zoraStoreSource.includes("now - previous < 500"), "Rapid duplicate Zora purchase requests must be throttled.");
   assert.ok(zoraStoreSource.includes("Math.min(40,(next.marketDemand[item.id]??0)+4)"), "A successful Zora purchase must update shared market demand.");
   assert.ok(zoraStoreSource.includes('title:"Vásárlás Zorától"') && zoraStoreSource.includes('type:"world_flag"'), "A Zora purchase must create a journal/memory and dynamic narrative event.");
-  assert.ok(zoraStoreSource.includes('"Ár: "+cost+" arany. Maradt: "+next.gold+" arany'), "Purchase feedback must report the actual charged price and remaining gold.");
+  assert.ok(zoraStoreSource.includes('". Ár: "+cost+" arany. Maradt: "+next.gold+" arany'), "Purchase feedback must report the actual charged price and remaining gold.");
   assert.match(zoraStoreSource, /if\(cost>0&&!setGold\(cost\)/, "Zora purchases must use the shared gold balance.");
   assert.match(zoraStoreSource, /if\(next\.inventory\.length>=80\)/, "Zora purchases must respect the shared 80-slot inventory limit.");
   const zoraUiSource = fs.readFileSync(path.join(root, "src/components/GameClient.tsx"), "utf8");
