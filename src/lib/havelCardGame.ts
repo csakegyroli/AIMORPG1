@@ -42,7 +42,7 @@ export function havelLegalPlayerCards(state: HavelCardGameState): HavelCard[] {
   return legalCards(state.playerHand, lead?.suit);
 }
 
-function trickWinner(playerCard: HavelCard, havelCard: HavelCard, leader: "player" | "havel", trump: HavelCard["suit"]) {
+export function havelTrickWinner(playerCard: HavelCard, havelCard: HavelCard, leader: "player" | "havel", trump: HavelCard["suit"]) {
   const playerTrump = playerCard.suit === trump;
   const havelTrump = havelCard.suit === trump;
   if (playerTrump !== havelTrump) return playerTrump ? "player" : "havel";
@@ -69,7 +69,7 @@ function chooseAiCard(state: HavelCardGameState, mode: HavelGameMode, hand = sta
     if (leadCard && state.currentTrick) {
       const playerCard = state.currentTrick.leader === "player" ? leadCard : candidate;
       const havelCard = state.currentTrick.leader === "player" ? candidate : leadCard;
-      const winner = trickWinner(playerCard, havelCard, state.currentTrick.leader, state.trumpSuit);
+      const winner = havelTrickWinner(playerCard, havelCard, state.currentTrick.leader, state.trumpSuit);
       const wins = winner === "havel";
       const rankCost = candidate.rank * (mode === "competition" ? 1.7 : 1);
       score = wins ? 100 + (behind ? 22 : 0) - rankCost : -rankCost * (mode === "competition" && ahead ? 1.7 : 1);
@@ -109,7 +109,7 @@ export function startNextHavelMatch(state: HavelCardGameState): HavelCardGameSta
 
 function finishTrick(state: HavelCardGameState, playerCard: HavelCard, havelCard: HavelCard): HavelCardGameState {
   const leader = state.currentTrick?.leader ?? state.leader;
-  const winner = trickWinner(playerCard, havelCard, leader, state.trumpSuit);
+  const winner = havelTrickWinner(playerCard, havelCard, leader, state.trumpSuit);
   const playerTricks = state.playerTricks + (winner === "player" ? 1 : 0);
   const havelTricks = state.havelTricks + (winner === "havel" ? 1 : 0);
   const history: HavelTrickHistory[] = [...state.history, {
