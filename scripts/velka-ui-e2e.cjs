@@ -131,7 +131,7 @@ async function main() {
   }
   assert.equal(await recipes.filter({ hasText: "Városi őrkard" }).count(), 0, "Velka must not expose weapons");
   assert.equal(await recipes.filter({ hasText: "Kufárok pecsétgyűrűje" }).count(), 0, "Velka must not expose accessories");
-  console.log("PASS browser: Velka opens the shared workshop and exposes only the three existing armor/shield/boots recipes");
+  console.log("PASS browser: Velka opens the shared workshop and exposes all ten existing armor/shield/boots recipes");
 
   const armorRecipe = recipes.filter({ hasText: "Bélelt bőrvért" }).first();
   await armorRecipe.click();
