@@ -55,3 +55,55 @@ Az item/inventory típusok, a Canon, a Dynamic Layer és a 60 fő küldetés nem
 - **Cador: NEM KEZDŐDÖTT EL.**
 - **Pell: NEM KEZDŐDÖTT EL.**
 - **Következő NPC:** Cador — Zora célzott tesztjeinek lefuttatása és eredményük rögzítése után.
+
+
+## 2026-12-03 — Zora Fűszeres / Second implementation wave
+
+**Aktív NPC:** Zora Fűszeres  
+**Implementációs ág:** `old-market/phase-2-zora` (az első hullám ága folytatva)  
+**Mód:** meglévő kód folytatása; új branch és merge nem történt.
+
+### Elvégzett fejlesztés
+
+- Zora katalógusának megjelenített és backend által felszámított ára most a meglévő `marketPrice` függvényből származik. A képlet ugyanazokat az adatokat használja a UI-ban és a tranzakcióban: item `basePrice`, itemenkénti `marketDemand`, Zorával fennálló kapcsolat, felszerelésből származó kereskedői kedvezmény, régió és itemazonosító.
+- Sikeres Zora-vásárlás a közös gazdasági rendszerben növeli az adott termék keresletét `+4` értékkel (legfeljebb 40-ig), és az economic reputation értéket `+1`-gyel. Nincs új pénznem, árlista vagy külön készletmodell.
+- A backend a kiválasztott terméknél az explicit Zora-katalógust, a piacképességet és az Outskirts-régiós elérhetőséget is ellenőrzi. Az invalid vagy más régióhoz tartozó itemet visszautasítja.
+- A kereskedői UI ugyanazt a dinamikus árat jeleníti meg, amelyet a backend levon. Elérhetetlenség esetén jelzi, ha a játékos nem a Régi Piacon van, vagy Zora nincs jelen; a gold- és inventory-korlátot is előre ellenőrzi.
+- A UI nem állít kitalált darabszámú raktárkészletet: jelzi, hogy a 25 tétel a rögzített katalógus része, de a jelenlegi adatmodell nem tart nyilván darabszámot.
+- A kereskedői panelről közvetlenül megnyitható a meglévő Zora-párbeszéd. A közös narrative topic-rendszer témái a már elfogadott Zora-profil tényleges `history`, `motivation`, `secret` és NPC-szolgáltatás adatait jelenítik meg; nem került be új Canon-esemény vagy quest-ág.
+- Sikeres vásárláskor a játékos a ténylegesen levont árat és a tranzakció utáni gold-egyenleget kapja visszajelzésként. A vásárlás bekerül a journalba, world memory-be és a Dynamic Layer `world_flag` eseményei közé.
+- A Zora-vásárlási hívásokra 500 ms-os, store-példányon belüli ismétlésvédelmi cooldown került. Ez a gyors dupla kattintásból eredő ismétlést fogja meg; nem szerveroldali, tartós idempotenciakulcs, mert a jelenlegi kliensoldali store nem rendelkezik ilyen tranzakciós szerződéssel.
+
+### Módosított forrásfájlok
+
+- `src/lib/store.ts` — közös piaci árképzés, kereslet- és gazdasági mutató frissítése, purchase memory és Dynamic Layer esemény, gyors ismétlésvédelem.
+- `src/components/GameClient.tsx` — dinamikus árak, elérhetőség és készletmodell korlátainak megjelenítése, beszélgetés elérése a kereskedői panelből, Zora-profilra épülő párbeszédválaszok.
+- `scripts/smoke-test.cjs` — célzott forrásellenőrzések a dinamikus árképletre, régiós jogosultságra, keresletváltozásra, ismétlésvédelemre és narrative összekötésre.
+
+### Commitok
+
+1. `a9d461c1c6275140c75b564e74e7634a49e9ed34` — [Közös piaci árképzés Zoránál](https://github.com/csakegyroli/AIMORPG1/commit/a9d461c1c6275140c75b564e74e7634a49e9ed34)
+2. `b387be9a9bfe827025e48e4e9dd78f5c80fa44b4` — [Zora dialógus és piaci információk](https://github.com/csakegyroli/AIMORPG1/commit/b387be9a9bfe827025e48e4e9dd78f5c80fa44b4)
+3. `eedce055f6fe4150c6196d257f6bbc9037a8604c` — [Vásárlási művelet template-javítása](https://github.com/csakegyroli/AIMORPG1/commit/eedce055f6fe4150c6196d257f6bbc9037a8604c)
+4. `0c31385846d4752f131bb1aff97b7e82e6006e53` — [Dinamikus ár gombfeliratának javítása](https://github.com/csakegyroli/AIMORPG1/commit/0c31385846d4752f131bb1aff97b7e82e6006e53)
+5. `63c8cd5a3ca4097a72b6bb9474fe6bf932170125` — [Second wave célzott smoke-ellenőrzések](https://github.com/csakegyroli/AIMORPG1/commit/63c8cd5a3ca4097a72b6bb9474fe6bf932170125)
+
+### Tesztállapot
+
+- **Smoke-teszt JavaScript szintaxisellenőrzése: PASS** — a módosított `scripts/smoke-test.cjs` JavaScript parse ellenőrzése sikeres.
+- **Célzott forrásellenőrzések: PASS** — a branchben ellenőriztem, hogy a UI és backend ugyanazt a piaci árképletet használja, a vásárlás frissíti a keresletet és a gazdasági mutatót, a hibás itemet régiós validáció elutasítja, a UI megjeleníti az elérhetőséget és a tényleges árakat, a Zora-dialógus a meglévő profiladatokra támaszkodik.
+- **Workflow futás: NINCS** — a legutóbbi push commithez nem tartozik GitHub Actions workflow run.
+- **Teljes `npm test`, `npm run lint`, `npm run build` és interaktív runtime teszt: NEM FUTOTT** — a jelenlegi GitHub-eszközkörnyezet nem biztosított futtatható checkoutot. A forrásellenőrzés nem helyettesíti a tényleges játékbeli tesztet.
+
+### Fennmaradó feladatok
+
+- Elérhető fejlesztői checkoutban futtatni a teljes smoke tesztet, lintet és buildet.
+- Játékfuttatásban ellenőrizni: aktuális ár kijelzése és levonása, keresletváltozás, elégtelen gold, 80/80 inventory, hibás item, NPC távolléte, gyors dupla kattintás és Zora dialógusai.
+- Ha később szerveroldali, valódi idempotenciagarancia szükséges, ahhoz a szerver-authority tranzakciós szerződés elfogadása kell; a jelenlegi cooldown nem állít tartós vagy több kliensre kiterjedő védelmet.
+
+### Különálló feladatok és következő lépés
+
+- **Ilren: BLOCKED, változatlan.** Nem került Zora munkájába.
+- **Zora:** a második hullám kódja commitolva; a teljes runtime tesztelés még hiányzik, ezért a lezárás feltételes.
+- **Következő NPC:** Cador — csak a Zora tesztjeinek lefuttatása és a lezárási feltételek elfogadása után.
+- **Pell:** Cador után következik.
