@@ -68,9 +68,11 @@ async function setWorldHour(page, hour) {
 }
 
 async function openNpc(page, districtName, npcName) {
-  await page.getByRole("button", { name: "Városrészek" }).click();
-  if (!(await page.locator(".outskirts-world").isVisible().catch(() => false))) {
+  if (!page.__miriMapOpened) {
     await page.getByRole("button", { name: "Jelenlegi hely részletei" }).click();
+    page.__miriMapOpened = true;
+  } else {
+    await page.getByRole("button", { name: "Városrészek" }).click();
   }
   const district = page.locator(".outskirts-world .district-card").filter({ hasText: districtName }).first();
   await district.waitFor({ state: "visible", timeout: 10000 });
@@ -193,6 +195,7 @@ async function runScenario(choice) {
   assert.equal(await modal.getByRole("button", { name: "Visszajelzek, a forrásokat védve" }).count(), 0);
   assert.equal(await modal.getByRole("button", { name: "Felfedem a forrásokat" }).count(), 0);
   await page.reload({ waitUntil: "domcontentloaded" });
+  page.__miriMapOpened = false;
   await page.locator("nav.nav-list").waitFor({ state: "visible", timeout: 30000 });
   state = await readState(page);
   assert.equal(JSON.stringify({
