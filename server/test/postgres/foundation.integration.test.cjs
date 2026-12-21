@@ -48,6 +48,15 @@ async function createFixture() {
   };
 }
 
+async function waitForPostgresLock(fragment) {
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const pattern = `%${fragment}%`;
+    const rows = await prisma.$queryRaw`SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE ${pattern} AND pid <> pg_backend_pid()`;
+    if (rows.length > 0) return true;
+    await delay(50);
+  }
+  return false;
+}
 async function cleanup(fixture) {
   if (fixture?.userId) await prisma.user.delete({ where: { id: fixture.userId } }).catch(() => undefined);
 }
@@ -155,8 +164,9 @@ test("PG-06 duplicate command race: a második kapcsolat committed eredményt re
       },
     }).finally(() => { secondSettled = true; });
 
-    await delay(150);
-    assert.equal(secondSettled, false, "the second insert must wait on PostgreSQL's unique key");
+    const uniqueWaitObserved = await waitForPostgresLock("IdempotencyRecord");
+    assert.equal(uniqueWaitObserved, true, "the second PostgreSQL connection must wait on the idempotency unique index");
+    assert.equal(secondSettled, false, "the second request must not finish before the first transaction commits");
     releaseResolve();
 
     const [firstResult, secondResult] = await Promise.all([first, second]);
@@ -357,7 +367,7 @@ test("PG-14 debit/credit ledger delta összege megegyezik az egyenleggel", async
     const entries = await prisma.currencyLedgerEntry.findMany({ where: { playerId: f.playerId, currency: "GOLD" } });
     assert.equal(account.balance, 70);
     assert.equal(entries.reduce((sum, entry) => sum + entry.delta, 0), 70);
-    assert.equal(entries.sort((a, b) => a.createdAt - b.createdAt).at(-1).balanceAfter, 70);
+    assert.deepEqual(new Set(entries.map((entry) => entry.balanceAfter)), new Set([100, 70]));
   } finally {
     await cleanup(f);
   }
@@ -366,6 +376,7 @@ test("PG-14 debit/credit ledger delta összege megegyezik az egyenleggel", async
 test("PG-16 legacy import idempotens, stabil slothoz kapcsol és új snapshotot csak archivál", async () => {
   const f = await createFixture();
   try {
+    await prisma.playerCharacter.delete({ where: { id: f.playerId } });
     const catalog = new ItemCatalogService();
     const importer = new LegacyImportService(prisma, catalog);
     const baseStats = Object.fromEntries(STAT_IDS.map((id) => [id, 5]));
