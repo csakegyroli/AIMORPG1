@@ -59,6 +59,7 @@ model GameSave {
   schemaVersion Int
   payload       Json
   characterId   String?
+  snapshotFingerprint String? @db.Char(64)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
   owner         User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
@@ -66,6 +67,7 @@ model GameSave {
 
   @@index([ownerId, updatedAt])
   @@index([ownerId, characterId, updatedAt])
+  @@unique([ownerId, characterId, snapshotFingerprint])
 }
 
 model AiInteraction {
