@@ -229,7 +229,7 @@ export class LegacyImportService {
               characterId: player.id,
               snapshotFingerprint: snapshot.fingerprint,
               label,
-              schemaVersion: 7,
+              schemaVersion: snapshot.saveVersion,
               payload: input.snapshot as Prisma.InputJsonValue,
             },
             select: { id: true },
