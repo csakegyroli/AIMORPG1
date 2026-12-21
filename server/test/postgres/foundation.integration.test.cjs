@@ -283,13 +283,13 @@ test("PG-06 duplicate command race: a második kapcsolat committed eredményt re
   const f = await createFixture();
   const secondClient = new PrismaClient();
   await secondClient.$connect();
+  let releaseResolve;
   try {
     const secondOwnership = new PlayerOwnershipService(secondClient);
     const secondExecutor = new CommandExecutorService(secondClient, secondOwnership);
     const secondEconomy = new EconomyService(secondClient, secondOwnership);
     const commandId = randomUUID();
     let enteredResolve;
-    let releaseResolve;
     const entered = new Promise((resolve) => { enteredResolve = resolve; });
     const gate = new Promise((resolve) => { releaseResolve = resolve; });
     let secondHandlerCalled = false;
