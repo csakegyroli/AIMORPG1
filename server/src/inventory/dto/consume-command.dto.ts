@@ -11,5 +11,5 @@ export class ConsumeItemPayloadDto {
 export class ConsumeItemCommandDto extends GameCommandEnvelopeDto {
   @ValidateNested()
   @Type(() => ConsumeItemPayloadDto)
-  override payload!: ConsumeItemPayloadDto;
+  declare override payload: ConsumeItemPayloadDto;
 }
