@@ -9,7 +9,7 @@ export class GameCommandEnvelopeDto {
   expectedPlayerVersion!: number;
 
   @IsObject()
-  payload!: Record<string, unknown>;
+  payload!: object;
 }
 
 export type GameCommand<TPayload> = {
