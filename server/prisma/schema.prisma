@@ -21,6 +21,7 @@ model User {
   saves           GameSave[]
   aiInteractions  AiInteraction[]
   securityEvents  SecurityEvent[]
+  characters      PlayerCharacter[]
 
   @@index([createdAt])
 }
@@ -57,11 +58,14 @@ model GameSave {
   label         String   @db.VarChar(70)
   schemaVersion Int
   payload       Json
+  characterId   String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
   owner         User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  character     PlayerCharacter? @relation(fields: [characterId, ownerId], references: [id, ownerId], onDelete: Restrict)
 
   @@index([ownerId, updatedAt])
+  @@index([ownerId, characterId, updatedAt])
 }
 
 model AiInteraction {
@@ -91,4 +95,124 @@ model SecurityEvent {
 
   @@index([userId, createdAt])
   @@index([eventType, createdAt])
+}
+
+enum ItemLocation {
+  INVENTORY
+  EQUIPPED
+}
+
+enum EquipmentSlot {
+  weapon
+  shield
+  armor
+  accessory
+  boots
+}
+
+enum CurrencyCode {
+  GOLD
+  DIAMOND
+}
+
+model PlayerCharacter {
+  id                String   @id @default(cuid())
+  ownerId           String
+  name              String   @db.VarChar(40)
+  avatarId          String   @default("vagabond") @db.VarChar(32)
+  level             Int      @default(1)
+  xp                Int      @default(0)
+  health            Int      @default(100)
+  developmentPoints Int      @default(0)
+  currentRegion     String   @default("outskirts") @db.VarChar(32)
+  baseStats         Json
+  version           Int      @default(1)
+  legacySlotKey     String?  @db.VarChar(160)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  owner             User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  itemInstances     ItemInstance[]
+  currencyAccounts  CurrencyAccount[]
+  idempotency       IdempotencyRecord[]
+  auxState          PlayerAuxState?
+  saves             GameSave[]
+
+  @@unique([id, ownerId])
+  @@unique([ownerId, legacySlotKey])
+  @@index([ownerId, updatedAt])
+}
+
+model PlayerAuxState {
+  playerId      String   @id
+  schemaVersion Int      @default(1)
+  payload       Json
+  updatedAt     DateTime @updatedAt
+
+  player        PlayerCharacter @relation(fields: [playerId], references: [id], onDelete: Cascade)
+}
+
+model ItemInstance {
+  id           String        @id
+  playerId     String
+  itemId       String        @db.VarChar(100)
+  location     ItemLocation  @default(INVENTORY)
+  equippedSlot EquipmentSlot?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  player       PlayerCharacter @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([playerId, id])
+  @@unique([playerId, equippedSlot])
+  @@index([playerId, location])
+  @@index([playerId, itemId])
+}
+
+model CurrencyAccount {
+  id        String       @id @default(cuid())
+  playerId  String
+  currency  CurrencyCode
+  balance   Int          @default(0)
+  version   Int          @default(1)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  player    PlayerCharacter @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  entries   CurrencyLedgerEntry[]
+
+  @@unique([playerId, currency])
+}
+
+model CurrencyLedgerEntry {
+  id            String       @id @default(cuid())
+  playerId      String
+  currency      CurrencyCode
+  delta         Int
+  balanceAfter  Int
+  reasonCode    String       @db.VarChar(64)
+  referenceType String?      @db.VarChar(64)
+  referenceId   String?      @db.VarChar(100)
+  commandId     String       @db.VarChar(100)
+  createdAt     DateTime     @default(now())
+
+  account       CurrencyAccount @relation(fields: [playerId, currency], references: [playerId, currency], onDelete: Cascade)
+
+  @@unique([playerId, commandId, currency])
+  @@index([playerId, createdAt])
+}
+
+model IdempotencyRecord {
+  id          String   @id @default(cuid())
+  playerId    String
+  commandId   String   @db.VarChar(100)
+  commandType String   @db.VarChar(100)
+  payloadHash String   @db.Char(64)
+  resultJson  Json?
+  createdAt   DateTime @default(now())
+
+  player      PlayerCharacter @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([playerId, commandId])
+  @@index([playerId, createdAt])
 }
