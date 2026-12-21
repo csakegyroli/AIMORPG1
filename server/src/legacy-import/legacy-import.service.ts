@@ -26,7 +26,10 @@ const AUX_STATE_ALLOWLIST = [
   "trackedSideQuestId",
 ] as const;
 const MAX_SAVE_BYTES = 900 * 1024;
-const MAX_INT = 2_147_483_647;
+const MAX_XP = 1_000_000;
+const MAX_DEVELOPMENT_POINTS = 1_000_000;
+const MAX_GOLD = 1_000_000_000;
+const MAX_DIAMONDS = 1_000_000;
 
 type JsonRecord = Record<string, unknown>;
 type ImportedItem = {
@@ -37,6 +40,7 @@ type ImportedItem = {
 };
 
 type ValidatedSnapshot = {
+  saveVersion: number;
   name: string;
   avatarId: "vagabond" | "ranger";
   level: number;
@@ -118,7 +122,7 @@ export class LegacyImportService {
                 characterId: existingPlayer.id,
                 snapshotFingerprint: snapshot.fingerprint,
                 label,
-                schemaVersion: 7,
+                schemaVersion: snapshot.saveVersion,
                 payload: input.snapshot as Prisma.InputJsonValue,
               },
               select: { id: true },
@@ -295,13 +299,13 @@ export class LegacyImportService {
     const bytes = Buffer.byteLength(JSON.stringify(raw), "utf8");
     if (bytes > MAX_SAVE_BYTES) invalid("snapshot", "A mentés meghaladja a 900 KB-os korlátot.");
     if (raw.initialized !== true) invalid("initialized", "Csak inicializált mentés importálható.");
-    if (raw.saveVersion !== 7) invalid("saveVersion", "Csak a támogatott 7-es mentésverzió importálható.");
+    if (raw.saveVersion !== 6 && raw.saveVersion !== 7) invalid("saveVersion", "Csak a támogatott 6-os vagy 7-es mentésverzió importálható.");
 
     if (typeof raw.name !== "string" || raw.name.trim().length < 1 || raw.name.trim().length > 40) invalid("name", "A karakter neve 1–40 karakter legyen.");
     if (raw.avatarId !== "vagabond" && raw.avatarId !== "ranger") invalid("avatarId", "Ismeretlen avatar azonosító.");
-    if (!isIntegerInRange(raw.level, 1, 1000)) invalid("level", "A szint 1 és 1000 közötti egész szám legyen.");
-    if (!isIntegerInRange(raw.xp, 0, MAX_INT)) invalid("xp", "Az XP nemnegatív egész szám legyen.");
-    if (!isIntegerInRange(raw.developmentPoints, 0, MAX_INT)) invalid("developmentPoints", "A fejlesztési pont nemnegatív egész szám legyen.");
+    if (!isIntegerInRange(raw.level, 1, 100)) invalid("level", "A szint 1 és 1000 közötti egész szám legyen.");
+    if (!isIntegerInRange(raw.xp, 0, MAX_XP)) invalid("xp", "Az XP nemnegatív egész szám legyen.");
+    if (!isIntegerInRange(raw.developmentPoints, 0, MAX_DEVELOPMENT_POINTS)) invalid("developmentPoints", "A fejlesztési pont nemnegatív egész szám legyen.");
     if (typeof raw.currentRegion !== "string" || !(REGIONS as readonly string[]).includes(raw.currentRegion)) invalid("currentRegion", "Ismeretlen régió.");
 
     if (!isRecord(raw.baseStats)) invalid("baseStats", "A statmező objektum legyen.");
@@ -312,14 +316,13 @@ export class LegacyImportService {
     const baseStats: Record<string, number> = {};
     for (const id of STAT_IDS) {
       const value = raw.baseStats[id];
-      if (!isIntegerInRange(value, 0, 10_000)) invalid(`baseStats.${id}`, "A statérték 0–10000 közötti egész szám legyen.");
+      if (!isIntegerInRange(value, 0, 1_000)) invalid(`baseStats.${id}`, "A statérték 0–10000 közötti egész szám legyen.");
       baseStats[id] = value;
     }
-    const maxHealth = 100 + Math.max(0, baseStats.endurance ?? 0) * 5;
-    if (!isIntegerInRange(raw.health, 0, maxHealth)) invalid("health", `Az életerő 0 és ${maxHealth} közötti egész szám legyen.`);
+    if (!isIntegerInRange(raw.health, 0, 500)) invalid("health", "Az életerő 0–500 közötti egész szám legyen.");
 
-    if (!isIntegerInRange(raw.gold, 0, MAX_INT)) invalid("gold", "Az arany nemnegatív 32 bites egész szám legyen.");
-    if (!isIntegerInRange(raw.diamonds, 0, MAX_INT)) invalid("diamonds", "A gyémánt nemnegatív 32 bites egész szám legyen.");
+    if (!isIntegerInRange(raw.gold, 0, MAX_GOLD)) invalid("gold", "Az arany nemnegatív 32 bites egész szám legyen.");
+    if (!isIntegerInRange(raw.diamonds, 0, MAX_DIAMONDS)) invalid("diamonds", "A gyémánt nemnegatív 32 bites egész szám legyen.");
 
     if (!Array.isArray(raw.inventory)) invalid("inventory", "A leltár tömb legyen.");
     if (!isRecord(raw.equipment)) invalid("equipment", "A felszerelés objektum legyen.");
@@ -362,6 +365,7 @@ export class LegacyImportService {
     const fingerprint = createHash("sha256").update(canonicalSnapshot, "utf8").digest("hex");
 
     return {
+      saveVersion: raw.saveVersion,
       name: raw.name.trim(),
       avatarId: raw.avatarId,
       level: raw.level,
