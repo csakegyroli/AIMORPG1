@@ -3,6 +3,7 @@ import { APP_GUARD } from "@nestjs/core";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { AuthModule } from "./auth/auth.module";
 import { OriginGuard } from "./auth/origin.guard";
+import { CatalogModule } from "./catalog/catalog.module";
 import { CommandsModule } from "./common/commands/commands.module";
 import { PlayersModule } from "./players/players.module";
 import { PrismaModule } from "./prisma/prisma.module";
@@ -16,6 +17,7 @@ import { SystemController } from "./system/system.controller";
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 60 }]),
     PrismaModule,
     AuthModule,
+    CatalogModule,
     PlayersModule,
     CommandsModule,
   ],
