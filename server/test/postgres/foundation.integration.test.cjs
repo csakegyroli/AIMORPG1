@@ -593,9 +593,18 @@ test("PG-16 legacy import idempotens, stabil slothoz kapcsol és új snapshotot 
     const later = await importer.importLegacy(f.ownerId, { ...input, snapshot: laterSnapshot });
     assert.equal(later.characterId, first.characterId);
     assert.equal(later.characterStateApplied, false);
+
+    const { shipments: omittedV6ShipmentState, ...v6Base } = snapshot;
+    const v6Snapshot = { ...v6Base, saveVersion: 6 };
+    const v6 = await importer.importLegacy(f.ownerId, { ...input, snapshot: v6Snapshot });
+    assert.equal(v6.characterId, first.characterId);
+    assert.equal(v6.characterStateApplied, false);
+    const v6Save = await prisma.gameSave.findUnique({ where: { id: v6.snapshotId } });
+    assert.equal(v6Save.schemaVersion, 6);
+
     const currentPlayer = await prisma.playerCharacter.findUnique({ where: { id: first.characterId } });
     assert.equal(currentPlayer.xp, 0);
-    assert.equal(await prisma.gameSave.count({ where: { ownerId: f.ownerId, characterId: first.characterId } }), 2);
+    assert.equal(await prisma.gameSave.count({ where: { ownerId: f.ownerId, characterId: first.characterId } }), 3);
     const aux = await prisma.playerAuxState.findUnique({ where: { playerId: first.characterId } });
     assert.equal("gold" in aux.payload, false);
     assert.equal("inventory" in aux.payload, false);
