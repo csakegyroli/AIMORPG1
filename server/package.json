@@ -6,8 +6,11 @@
   "description": "Server-authoritative account, save and AI narrative API for AImorpg",
   "scripts": {
     "start:dev": "nest start --watch",
+    "prestart:dev": "npm run generate:item-catalog",
     "build": "nest build",
+    "prebuild": "npm run generate:item-catalog",
     "start": "node dist/main.js",
+    "generate:item-catalog": "node scripts/generate-item-catalog.cjs",
     "prisma:generate": "prisma generate",
     "prisma:migrate:dev": "prisma migrate dev",
     "prisma:migrate:deploy": "prisma migrate deploy",
