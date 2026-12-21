@@ -61,8 +61,12 @@ jobs:
           mkdir -p /tmp/aimorpg-foundation/migrations/20261016172000_v2_foundation
           cp prisma/schema.prisma /tmp/aimorpg-foundation/schema.prisma
           cp prisma/migrations/20261016172000_v2_foundation/migration.sql /tmp/aimorpg-foundation/migrations/20261016172000_v2_foundation/migration.sql
+          cp prisma/migrations/migration_lock.toml /tmp/aimorpg-foundation/migrations/migration_lock.toml
           DATABASE_URL=postgresql://aimorpg:aimorpg@127.0.0.1:5432/aimorpg_foundation?schema=public npx prisma migrate deploy --schema /tmp/aimorpg-foundation/schema.prisma
+          PGPASSWORD=aimorpg psql -h 127.0.0.1 -U aimorpg -d aimorpg_foundation -c "INSERT INTO \"User\" (\"id\", \"email\", \"passwordHash\", \"displayName\", \"updatedAt\") VALUES ('foundation-fixture', 'foundation-fixture@example.test', 'test-hash', 'Foundation Fixture', NOW())"
+          PGPASSWORD=aimorpg psql -h 127.0.0.1 -U aimorpg -d aimorpg_foundation -c "INSERT INTO \"GameSave\" (\"id\", \"ownerId\", \"label\", \"schemaVersion\", \"payload\", \"updatedAt\") VALUES ('foundation-save-fixture', 'foundation-fixture', 'Existing save', 7, '{\"initialized\":true}', NOW())"
           DATABASE_URL=postgresql://aimorpg:aimorpg@127.0.0.1:5432/aimorpg_foundation?schema=public npx prisma migrate deploy
+          PGPASSWORD=aimorpg psql -h 127.0.0.1 -U aimorpg -d aimorpg_foundation -c "SELECT \"id\", \"ownerId\", \"snapshotFingerprint\" FROM \"GameSave\" WHERE \"id\" = 'foundation-save-fixture'"
           DATABASE_URL=postgresql://aimorpg:aimorpg@127.0.0.1:5432/aimorpg_foundation?schema=public npx prisma migrate status
       - name: Build NestJS backend and generate canonical content adapters
         run: npm run build --prefix server
