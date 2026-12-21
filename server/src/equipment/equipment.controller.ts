@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Req, UseGuards } from "@nestjs/common";
 import type { AuthenticatedRequest } from "../auth/session-auth.guard";
 import { SessionAuthGuard } from "../auth/session-auth.guard";
 import type { AuthoredEquipmentSlot } from "../catalog/item-catalog.service";
@@ -17,6 +17,7 @@ export class EquipmentController {
   }
 
   @Post("commands/equipment/equip")
+  @HttpCode(HttpStatus.OK)
   equip(
     @Req() req: AuthenticatedRequest,
     @Param("playerId") playerId: string,
@@ -33,6 +34,7 @@ export class EquipmentController {
   }
 
   @Post("commands/equipment/unequip")
+  @HttpCode(HttpStatus.OK)
   unequip(
     @Req() req: AuthenticatedRequest,
     @Param("playerId") playerId: string,
