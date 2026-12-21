@@ -1,0 +1,41 @@
+name: Damar Shipment CI
+on:
+  push:
+    branches: [gate-city/phase-2-damar]
+  pull_request:
+    branches: [main]
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - id: install
+        run: npm ci
+      - if: always() && steps.install.outcome == 'success'
+        run: node scripts/damar-shipment-smoke.cjs
+      - if: always() && steps.install.outcome == 'success'
+        run: npm test
+      - if: always() && steps.install.outcome == 'success'
+        run: npm run lint
+      - if: always() && steps.install.outcome == 'success'
+        run: npm run build
+      - id: playwright
+        if: always() && steps.install.outcome == 'success'
+        run: npm run e2e:install
+      - id: browser
+        if: always() && steps.playwright.outcome == 'success'
+        run: npx playwright install --with-deps chromium
+      - id: playwright-e2e
+        if: always() && steps.browser.outcome == 'success'
+        run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.playwright-e2e.outcome != 'skipped'
+        with:
+          name: damar-browser-e2e-evidence
+          path: test-results/damar-e2e/
+          if-no-files-found: ignore
+          retention-days: 14
