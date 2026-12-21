@@ -8,6 +8,7 @@ import { CommandsModule } from "./common/commands/commands.module";
 import { EconomyModule } from "./economy/economy.module";
 import { EquipmentModule } from "./equipment/equipment.module";
 import { InventoryModule } from "./inventory/inventory.module";
+import { LegacyImportModule } from "./legacy-import/legacy-import.module";
 import { PlayersModule } from "./players/players.module";
 import { PrismaModule } from "./prisma/prisma.module";
 import { GameController } from "./game/game.controller";
@@ -26,6 +27,7 @@ import { SystemController } from "./system/system.controller";
     InventoryModule,
     EquipmentModule,
     EconomyModule,
+    LegacyImportModule,
   ],
   controllers: [GameController, AiController, SystemController],
   providers: [
