@@ -105,7 +105,10 @@ export class EquipmentService {
     expectedPlayerVersion: number;
     slot: AuthoredEquipmentSlot;
   }) {
-    return this.commands.execute({
+    return this.commands.execute<
+      { slot: AuthoredEquipmentSlot },
+      { slot: AuthoredEquipmentSlot; itemInstanceId: string | null; itemId: string | null }
+    >({
       playerId: input.playerId,
       ownerId: input.ownerId,
       commandId: input.commandId,
@@ -124,7 +127,7 @@ export class EquipmentService {
         if (!instance) {
           return {
             outcome: { status: "failure" as const, code: "EQUIPMENT_SLOT_EMPTY", message: "Ebben a felszerelési helyben nincs tárgy." },
-            data: { slot: payload.slot, itemInstanceId: null },
+            data: { slot: payload.slot, itemInstanceId: null, itemId: null },
           };
         }
 
