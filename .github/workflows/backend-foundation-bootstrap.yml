@@ -55,14 +55,15 @@ jobs:
         working-directory: server
         run: npx prisma migrate deploy
       - name: Verify existing foundation database compatibility
+        working-directory: server
         run: |
           PGPASSWORD=aimorpg psql -h 127.0.0.1 -U aimorpg -d postgres -c "CREATE DATABASE aimorpg_foundation"
-          mkdir -p /tmp/aimorpg-foundation/prisma/migrations/20261016172000_v2_foundation
-          cp server/prisma/schema.prisma /tmp/aimorpg-foundation/prisma/schema.prisma
-          cp server/prisma/migrations/20261016172000_v2_foundation/migration.sql /tmp/aimorpg-foundation/prisma/migrations/20261016172000_v2_foundation/migration.sql
-          DATABASE_URL=postgresql://aimorpg:aimorpg@127.0.0.1:5432/aimorpg_foundation?schema=public npx prisma migrate deploy --schema /tmp/aimorpg-foundation/prisma/schema.prisma
-          DATABASE_URL=postgresql://aimorpg:aimorpg@127.0.0.1:5432/aimorpg_foundation?schema=public npx prisma migrate deploy --schema server/prisma/schema.prisma
-          DATABASE_URL=postgresql://aimorpg:aimorpg@127.0.0.1:5432/aimorpg_foundation?schema=public npx prisma migrate status --schema server/prisma/schema.prisma
+          mkdir -p /tmp/aimorpg-foundation/migrations/20261016172000_v2_foundation
+          cp prisma/schema.prisma /tmp/aimorpg-foundation/schema.prisma
+          cp prisma/migrations/20261016172000_v2_foundation/migration.sql /tmp/aimorpg-foundation/migrations/20261016172000_v2_foundation/migration.sql
+          DATABASE_URL=postgresql://aimorpg:aimorpg@127.0.0.1:5432/aimorpg_foundation?schema=public npx prisma migrate deploy --schema /tmp/aimorpg-foundation/schema.prisma
+          DATABASE_URL=postgresql://aimorpg:aimorpg@127.0.0.1:5432/aimorpg_foundation?schema=public npx prisma migrate deploy
+          DATABASE_URL=postgresql://aimorpg:aimorpg@127.0.0.1:5432/aimorpg_foundation?schema=public npx prisma migrate status
       - name: Build NestJS backend and generate canonical content adapters
         run: npm run build --prefix server
       - name: Run unit tests
