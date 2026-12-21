@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
-import { ITEMS } from "./item-catalog.generated";
+import { ITEMS, type ServerAuthoredItemDefinition } from "./item-catalog.generated";
 
-export type AuthoredItemDefinition = (typeof ITEMS)[number];
+export type AuthoredItemDefinition = ServerAuthoredItemDefinition;
 export type AuthoredEquipmentSlot = "weapon" | "shield" | "armor" | "accessory" | "boots";
 
 @Injectable()
@@ -12,12 +12,6 @@ export class ItemCatalogService {
 
   get(itemId: string): AuthoredItemDefinition | null {
     return this.byId.get(itemId) ?? null;
-  }
-
-  require(itemId: string): AuthoredItemDefinition {
-    const item = this.get(itemId);
-    if (!item) throw new Error(`Unknown authored item ID: ${itemId}`);
-    return item;
   }
 
   get size(): number {
