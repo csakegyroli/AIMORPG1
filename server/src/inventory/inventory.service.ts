@@ -3,10 +3,12 @@ import { Prisma } from "@prisma/client";
 import { CommandExecutorService } from "../common/commands/command-executor.service";
 import { ItemCatalogService } from "../catalog/item-catalog.service";
 import { PlayerOwnershipService } from "../players/player-ownership.service";
+import { PrismaService } from "../prisma.service";
 
 @Injectable()
 export class InventoryService {
   constructor(
+    private readonly prisma: PrismaService,
     private readonly ownership: PlayerOwnershipService,
     private readonly commands: CommandExecutorService,
     private readonly catalog: ItemCatalogService,
@@ -14,7 +16,7 @@ export class InventoryService {
 
   async getInventory(playerId: string, ownerId: string) {
     await this.ownership.requireOwnedPlayer(playerId, ownerId);
-    const items = await this.commands["prisma"].itemInstance.findMany({
+    const items = await this.prisma.itemInstance.findMany({
       where: { playerId, location: "INVENTORY" },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       select: { id: true, itemId: true, location: true, createdAt: true },
@@ -78,7 +80,7 @@ export class InventoryService {
           : {};
         const enduranceValue = stats.endurance;
         const endurance = typeof enduranceValue === "number" && Number.isFinite(enduranceValue)
-          ? Math.max(0, enduranceValue)
+          ? Math.max(0, Math.trunc(enduranceValue))
           : 0;
         const maxHealth = 100 + endurance * 5;
         const heal = Math.ceil(maxHealth * (effects.healPercent ?? 0) / 100) + (effects.heal ?? 0);
