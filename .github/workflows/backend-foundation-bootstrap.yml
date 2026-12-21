@@ -1,48 +1,77 @@
-name: Backend foundation bootstrap
+name: Backend foundation validation
 
 on:
   push:
     branches:
       - backend/phase-b-b0-1-foundation
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: backend-foundation-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  generate-lockfile:
+  backend-validation:
     runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: aimorpg
+          POSTGRES_PASSWORD: aimorpg
+          POSTGRES_DB: aimorpg_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aimorpg -d aimorpg_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://aimorpg:aimorpg@127.0.0.1:5432/aimorpg_test?schema=public
+      NODE_ENV: test
+      WEB_ORIGIN: http://localhost:3000
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: backend/phase-b-b0-1-foundation
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Generate reproducible backend lockfile
-        working-directory: server
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          cache: npm
+          cache-dependency-path: server/package-lock.json
       - name: Install exact backend dependency graph
         run: npm ci --prefix server --no-audit --no-fund
       - name: Validate Prisma schema
         working-directory: server
-        env:
-          DATABASE_URL: postgresql://aimorpg:aimorpg@127.0.0.1:5432/aimorpg_validation
         run: npx prisma validate
       - name: Generate Prisma client
         working-directory: server
-        env:
-          DATABASE_URL: postgresql://aimorpg:aimorpg@127.0.0.1:5432/aimorpg_validation
         run: npx prisma generate
-      - name: Build NestJS backend
-        run: npm run build --prefix server
-      - name: Commit generated lockfile
+      - name: Apply additive migrations to an empty PostgreSQL database
+        working-directory: server
+        run: npx prisma migrate deploy
+      - name: Verify existing foundation database compatibility
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add server/package-lock.json
-          if git diff --cached --quiet; then
-            echo "No lockfile changes to commit."
-          else
-            git commit -m "build(backend): add reproducible server lockfile"
-            git push origin HEAD:backend/phase-b-b0-1-foundation
-          fi
+          PGPASSWORD=aimorpg psql -h 127.0.0.1 -U aimorpg -d postgres -c "CREATE DATABASE aimorpg_foundation"
+          mkdir -p /tmp/aimorpg-foundation/prisma/migrations/20261016172000_v2_foundation
+          cp server/prisma/schema.prisma /tmp/aimorpg-foundation/prisma/schema.prisma
+          cp server/prisma/migrations/20261016172000_v2_foundation/migration.sql /tmp/aimorpg-foundation/prisma/migrations/20261016172000_v2_foundation/migration.sql
+          DATABASE_URL=postgresql://aimorpg:aimorpg@127.0.0.1:5432/aimorpg_foundation?schema=public npx prisma migrate deploy --schema /tmp/aimorpg-foundation/prisma/schema.prisma
+          DATABASE_URL=postgresql://aimorpg:aimorpg@127.0.0.1:5432/aimorpg_foundation?schema=public npx prisma migrate deploy --schema server/prisma/schema.prisma
+          DATABASE_URL=postgresql://aimorpg:aimorpg@127.0.0.1:5432/aimorpg_foundation?schema=public npx prisma migrate status --schema server/prisma/schema.prisma
+      - name: Build NestJS backend and generate canonical content adapters
+        run: npm run build --prefix server
+      - name: Run unit tests
+        run: npm run test:unit --prefix server
+      - name: Run PostgreSQL concurrency, rollback, ledger and import gates
+        run: npm run test:postgres --prefix server
+      - name: Run authenticated API integration tests
+        run: npm run test:api --prefix server
+      - name: Record PostgreSQL version and test run identity
+        run: |
+          psql "$DATABASE_URL" -c "SHOW server_version;"
+          echo "GITHUB_RUN_ID=$GITHUB_RUN_ID"
