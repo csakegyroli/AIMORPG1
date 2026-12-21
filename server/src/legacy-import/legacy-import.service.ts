@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { BadRequestException, Injectable, UnprocessableEntityException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { ItemCatalogService, type AuthoredEquipmentSlot } from "../catalog/item-catalog.service";
+import { canonicalJson } from "../common/commands/canonical-payload";
 import { STAT_IDS } from "../catalog/item-catalog.generated";
 import { PrismaService } from "../prisma.service";
 import { migrateShipmentState } from "./shipment-migration.generated";
@@ -354,10 +355,10 @@ export class LegacyImportService {
     }
 
     // Reuse the exact alpha.26 Damar migration/normalization code; do not rewrite Shipment rules here.
-    const normalizedShipments = migrateShipmentState(raw.saveVersion, raw.shipments, Array.from(this.catalogIds()));
+    const normalizedShipments = migrateShipmentState(raw.saveVersion, raw.shipments, this.catalog.getKnownIds());
     const shipmentCount = Object.keys(normalizedShipments.shipments).length;
 
-    const canonicalSnapshot = JSON.stringify(raw, Object.keys(raw).sort());
+    const canonicalSnapshot = canonicalJson(raw);
     const fingerprint = createHash("sha256").update(canonicalSnapshot, "utf8").digest("hex");
 
     return {
@@ -378,9 +379,4 @@ export class LegacyImportService {
     };
   }
 
-  private *catalogIds() {
-    // The catalog service is the single source; item IDs are collected from validated snapshot entries.
-    // Shipment normalization needs the complete canonical ID set, not just imported inventory.
-    for (const id of this.catalog["byId"].keys()) yield id;
-  }
 }
