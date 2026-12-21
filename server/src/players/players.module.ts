@@ -7,6 +7,6 @@ import { PlayersController } from "./players.controller";
   imports: [AuthModule],
   controllers: [PlayersController],
   providers: [PlayerOwnershipService],
-  exports: [PlayerOwnershipService],
+  exports: [PlayerOwnershipService, AuthModule],
 })
 export class PlayersModule {}
