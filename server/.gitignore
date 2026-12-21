@@ -5,3 +5,4 @@ dist/
 !.env.example
 *.tsbuildinfo
 prisma/*.db
+src/catalog/item-catalog.generated.ts
