@@ -5,6 +5,7 @@ import { AuthModule } from "./auth/auth.module";
 import { OriginGuard } from "./auth/origin.guard";
 import { CatalogModule } from "./catalog/catalog.module";
 import { CommandsModule } from "./common/commands/commands.module";
+import { EquipmentModule } from "./equipment/equipment.module";
 import { InventoryModule } from "./inventory/inventory.module";
 import { PlayersModule } from "./players/players.module";
 import { PrismaModule } from "./prisma/prisma.module";
@@ -22,6 +23,7 @@ import { SystemController } from "./system/system.controller";
     PlayersModule,
     CommandsModule,
     InventoryModule,
+    EquipmentModule,
   ],
   controllers: [GameController, AiController, SystemController],
   providers: [
