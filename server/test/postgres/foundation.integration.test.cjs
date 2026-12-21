@@ -8,6 +8,7 @@ const { PlayerOwnershipService } = require("../../dist/players/player-ownership.
 const { EconomyService } = require("../../dist/economy/economy.service");
 const { ItemCatalogService } = require("../../dist/catalog/item-catalog.service");
 const { LegacyImportService } = require("../../dist/legacy-import/legacy-import.service");
+const { EquipmentService } = require("../../dist/equipment/equipment.service");
 const { STAT_IDS } = require("../../dist/catalog/item-catalog.generated");
 
 const prisma = new PrismaClient();
@@ -38,13 +39,16 @@ async function createFixture() {
     ],
   });
   const ownership = new PlayerOwnershipService(prisma);
+  const commands = new CommandExecutorService(prisma, ownership);
+  const catalog = new ItemCatalogService();
   return {
     userId: user.id,
     playerId: player.id,
     ownerId: user.id,
     ownership,
-    commands: new CommandExecutorService(prisma, ownership),
+    commands,
     economy: new EconomyService(prisma, ownership),
+    equipment: new EquipmentService(prisma, ownership, commands, catalog),
   };
 }
 
@@ -124,6 +128,157 @@ test("PG-01 CAS: két külön command közül pontosan egy nyer azonos expectedP
   }
 });
 
+
+test("PG-02 concurrent debit: azonos verzió mellett egy debit commitol, egy konfliktus", async () => {
+  const f = await createFixture();
+  const secondClient = new PrismaClient();
+  await secondClient.$connect();
+  try {
+    await prisma.currencyAccount.update({
+      where: { playerId_currency: { playerId: f.playerId, currency: "GOLD" } },
+      data: { balance: 50 },
+    });
+    const ownership2 = new PlayerOwnershipService(secondClient);
+    const economy2 = new EconomyService(secondClient, ownership2);
+    const commands2 = new CommandExecutorService(secondClient, ownership2);
+    const runDebit = (commands, economy) => commands.execute({
+      playerId: f.playerId, ownerId: f.ownerId, commandId: randomUUID(), commandType: "test.concurrent-debit",
+      expectedPlayerVersion: 1, payload: { amount: 30 },
+      handler: async (tx, context, payload) => {
+        const balance = await economy.debit(tx, {
+          playerId: context.playerId, currency: "GOLD", amount: payload.amount,
+          reasonCode: "PG02_DEBIT", commandId: context.commandId,
+        });
+        return success({ balance });
+      },
+    });
+    const results = await Promise.allSettled([runDebit(f.commands, f.economy), runDebit(commands2, economy2)]);
+    assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
+    const rejected = results.find((result) => result.status === "rejected");
+    assert.equal(statusOf(rejected.reason), 409);
+    const account = await prisma.currencyAccount.findUnique({
+      where: { playerId_currency: { playerId: f.playerId, currency: "GOLD" } },
+    });
+    assert.equal(account.balance, 20);
+    assert.equal(await prisma.currencyLedgerEntry.count({ where: { playerId: f.playerId, currency: "GOLD" } }), 1);
+    const player = await prisma.playerCharacter.findUnique({ where: { id: f.playerId } });
+    assert.equal(player.version, 2);
+  } finally {
+    await secondClient.$disconnect();
+    await cleanup(f);
+  }
+});
+
+test("PG-03 concurrent equip to the same slot has exactly one winner", async () => {
+  const f = await createFixture();
+  const secondClient = new PrismaClient();
+  await secondClient.$connect();
+  try {
+    const now = new Date();
+    const firstItemId = randomUUID();
+    const secondItemId = randomUUID();
+    await prisma.itemInstance.createMany({
+      data: [
+        { id: firstItemId, playerId: f.playerId, itemId: "militiaBlade", location: "INVENTORY", createdAt: now, updatedAt: now },
+        { id: secondItemId, playerId: f.playerId, itemId: "militiaBlade", location: "INVENTORY", createdAt: now, updatedAt: now },
+      ],
+    });
+    const ownership2 = new PlayerOwnershipService(secondClient);
+    const commands2 = new CommandExecutorService(secondClient, ownership2);
+    const equipment2 = new EquipmentService(secondClient, ownership2, commands2, new ItemCatalogService());
+    const results = await Promise.allSettled([
+      f.equipment.equip({ playerId: f.playerId, ownerId: f.ownerId, commandId: randomUUID(), expectedPlayerVersion: 1, itemInstanceId: firstItemId, slot: "weapon" }),
+      equipment2.equip({ playerId: f.playerId, ownerId: f.ownerId, commandId: randomUUID(), expectedPlayerVersion: 1, itemInstanceId: secondItemId, slot: "weapon" }),
+    ]);
+    assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
+    assert.equal(statusOf(results.find((result) => result.status === "rejected").reason), 409);
+    assert.equal(await prisma.itemInstance.count({ where: { playerId: f.playerId, location: "EQUIPPED", equippedSlot: "weapon" } }), 1);
+    assert.equal(await prisma.itemInstance.count({ where: { playerId: f.playerId, location: "INVENTORY" } }), 1);
+    assert.equal((await prisma.playerCharacter.findUnique({ where: { id: f.playerId } })).version, 2);
+  } finally {
+    await secondClient.$disconnect();
+    await cleanup(f);
+  }
+});
+
+test("PG-04 shared PlayerCharacter version serializes different equipment slots too", async () => {
+  const f = await createFixture();
+  const secondClient = new PrismaClient();
+  await secondClient.$connect();
+  try {
+    const now = new Date();
+    const weaponId = randomUUID();
+    const shieldId = randomUUID();
+    await prisma.itemInstance.createMany({
+      data: [
+        { id: weaponId, playerId: f.playerId, itemId: "militiaBlade", location: "INVENTORY", createdAt: now, updatedAt: now },
+        { id: shieldId, playerId: f.playerId, itemId: "oakShield", location: "INVENTORY", createdAt: now, updatedAt: now },
+      ],
+    });
+    const ownership2 = new PlayerOwnershipService(secondClient);
+    const commands2 = new CommandExecutorService(secondClient, ownership2);
+    const equipment2 = new EquipmentService(secondClient, ownership2, commands2, new ItemCatalogService());
+    const results = await Promise.allSettled([
+      f.equipment.equip({ playerId: f.playerId, ownerId: f.ownerId, commandId: randomUUID(), expectedPlayerVersion: 1, itemInstanceId: weaponId, slot: "weapon" }),
+      equipment2.equip({ playerId: f.playerId, ownerId: f.ownerId, commandId: randomUUID(), expectedPlayerVersion: 1, itemInstanceId: shieldId, slot: "shield" }),
+    ]);
+    assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
+    assert.equal(statusOf(results.find((result) => result.status === "rejected").reason), 409);
+    assert.equal(await prisma.itemInstance.count({ where: { playerId: f.playerId, location: "EQUIPPED" } }), 1);
+    assert.equal((await prisma.playerCharacter.findUnique({ where: { id: f.playerId } })).version, 2);
+  } finally {
+    await secondClient.$disconnect();
+    await cleanup(f);
+  }
+});
+
+test("PG-05 mixed economy and equipment commands share one CAS version", async () => {
+  const f = await createFixture();
+  const secondClient = new PrismaClient();
+  await secondClient.$connect();
+  try {
+    await prisma.currencyAccount.update({
+      where: { playerId_currency: { playerId: f.playerId, currency: "GOLD" } },
+      data: { balance: 100 },
+    });
+    const itemId = randomUUID();
+    await prisma.itemInstance.create({
+      data: { id: itemId, playerId: f.playerId, itemId: "militiaBlade", location: "INVENTORY", updatedAt: new Date() },
+    });
+    const ownership2 = new PlayerOwnershipService(secondClient);
+    const commands2 = new CommandExecutorService(secondClient, ownership2);
+    const economy2 = new EconomyService(secondClient, ownership2);
+    const equipment2 = new EquipmentService(secondClient, ownership2, commands2, new ItemCatalogService());
+    const debit = f.commands.execute({
+      playerId: f.playerId, ownerId: f.ownerId, commandId: randomUUID(), commandType: "test.mixed-debit",
+      expectedPlayerVersion: 1, payload: { amount: 30 },
+      handler: async (tx, context, payload) => {
+        const balance = await f.economy.debit(tx, {
+          playerId: context.playerId, currency: "GOLD", amount: payload.amount,
+          reasonCode: "PG05_DEBIT", commandId: context.commandId,
+        });
+        return success({ balance });
+      },
+    });
+    const equip = equipment2.equip({
+      playerId: f.playerId, ownerId: f.ownerId, commandId: randomUUID(), expectedPlayerVersion: 1,
+      itemInstanceId: itemId, slot: "weapon",
+    });
+    const results = await Promise.allSettled([debit, equip]);
+    assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
+    assert.equal(statusOf(results.find((result) => result.status === "rejected").reason), 409);
+    assert.equal((await prisma.playerCharacter.findUnique({ where: { id: f.playerId } })).version, 2);
+    const account = await prisma.currencyAccount.findUnique({
+      where: { playerId_currency: { playerId: f.playerId, currency: "GOLD" } },
+    });
+    const item = await prisma.itemInstance.findUnique({ where: { id: itemId } });
+    assert.ok((account.balance === 70 && item.location === "INVENTORY") || (account.balance === 100 && item.location === "EQUIPPED"));
+  } finally {
+    await secondClient.$disconnect();
+    await cleanup(f);
+  }
+});
+
 test("PG-06 duplicate command race: a második kapcsolat committed eredményt replayel CAS nélkül", async () => {
   const f = await createFixture();
   const secondClient = new PrismaClient();
@@ -183,6 +338,7 @@ test("PG-06 duplicate command race: a második kapcsolat committed eredményt re
     const player = await prisma.playerCharacter.findUnique({ where: { id: f.playerId } });
     assert.equal(player.version, 2);
   } finally {
+    if (releaseResolve) releaseResolve();
     await secondClient.$disconnect();
     await cleanup(f);
   }
