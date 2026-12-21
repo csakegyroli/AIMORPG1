@@ -72,6 +72,22 @@ jobs:
         run: npm run test:postgres --prefix server
       - name: Run authenticated API integration tests
         run: npm run test:api --prefix server
+      - name: Install frontend dependency graph
+        run: npm ci --no-audit --no-fund
+      - name: Type-check frontend and prepared backend adapter
+        run: npm run lint
+      - name: Run existing gameplay smoke tests
+        run: npm test
+      - name: Build Next.js frontend
+        run: npm run build
+      - name: Install Playwright test runner
+        run: npm run e2e:install
+      - name: Install Chromium browser
+        run: npx playwright install --with-deps chromium
+      - name: Run existing Damar warehouse browser E2E
+        run: npm run e2e
+      - name: Run backend browser E2E
+        run: npx playwright test --config=playwright.backend.config.cjs
       - name: Record PostgreSQL version and test run identity
         run: |
           psql "$DATABASE_URL" -c "SHOW server_version;"
