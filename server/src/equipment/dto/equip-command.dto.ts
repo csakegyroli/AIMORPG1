@@ -16,5 +16,5 @@ export class EquipPayloadDto {
 export class EquipCommandDto extends GameCommandEnvelopeDto {
   @ValidateNested()
   @Type(() => EquipPayloadDto)
-  declare override payload: EquipPayloadDto;
+  declare payload: EquipPayloadDto;
 }
