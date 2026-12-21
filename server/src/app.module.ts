@@ -3,6 +3,7 @@ import { APP_GUARD } from "@nestjs/core";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { AuthModule } from "./auth/auth.module";
 import { OriginGuard } from "./auth/origin.guard";
+import { CommandsModule } from "./common/commands/commands.module";
 import { PlayersModule } from "./players/players.module";
 import { PrismaModule } from "./prisma/prisma.module";
 import { GameController } from "./game/game.controller";
@@ -16,6 +17,7 @@ import { SystemController } from "./system/system.controller";
     PrismaModule,
     AuthModule,
     PlayersModule,
+    CommandsModule,
   ],
   controllers: [GameController, AiController, SystemController],
   providers: [
