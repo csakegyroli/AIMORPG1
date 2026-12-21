@@ -2,9 +2,9 @@ import "dotenv/config";
 import "reflect-metadata";
 import { ValidationPipe } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
-import cookieParser from "cookie-parser";
-import express from "express";
-import helmet from "helmet";
+import cookieParser = require("cookie-parser");
+import express = require("express");
+import helmet = require("helmet");
 import { AppModule } from "./app.module";
 
 function validateProductionEnvironment() {
