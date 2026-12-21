@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Req, UseGuards } from "@nestjs/common";
 import type { AuthenticatedRequest } from "../auth/session-auth.guard";
 import { SessionAuthGuard } from "../auth/session-auth.guard";
 import { ConsumeItemCommandDto } from "./dto/consume-command.dto";
@@ -15,6 +15,7 @@ export class InventoryController {
   }
 
   @Post("commands/inventory/consume")
+  @HttpCode(HttpStatus.OK)
   consume(
     @Req() req: AuthenticatedRequest,
     @Param("playerId") playerId: string,
