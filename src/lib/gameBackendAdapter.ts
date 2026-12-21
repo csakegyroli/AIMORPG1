@@ -26,11 +26,20 @@ export type PlayerSummary = {
   updatedAt: string;
 };
 
+export type EquipmentSlot = "weapon" | "shield" | "armor" | "accessory" | "boots";
+
+export type PlayerCharacterDto = PlayerSummary & {
+  xp: number;
+  health: number;
+  developmentPoints: number;
+  baseStats: Record<string, number>;
+};
+
 export type ItemInstanceDto = {
   id: string;
   itemId: string;
   location: "INVENTORY" | "EQUIPPED";
-  equippedSlot?: "weapon" | "shield" | "armor" | "accessory" | "boots" | null;
+  equippedSlot?: EquipmentSlot | null;
   createdAt: string;
 };
 
@@ -55,7 +64,7 @@ export const gameBackendAdapter = {
   listPlayers: () => apiJson<{ players: PlayerSummary[] }>("/api/game/players"),
 
   getPlayer: (playerId: string) =>
-    apiJson<{ player: PlayerSummary & Record<string, unknown> }>(playerPath(playerId)),
+    apiJson<{ player: PlayerCharacterDto }>(playerPath(playerId)),
 
   getInventory: (playerId: string) =>
     apiJson<{ items: ItemInstanceDto[] }>(`${playerPath(playerId)}/inventory`),
@@ -78,13 +87,13 @@ export const gameBackendAdapter = {
     );
   },
 
-  equip: (playerId: string, command: GameCommandEnvelope<{ itemInstanceId: string; slot: string }>) =>
-    postCommand<typeof command.payload, { equippedItemInstanceId: string; slot: string }>(
+  equip: (playerId: string, command: GameCommandEnvelope<{ itemInstanceId: string; slot: EquipmentSlot }>) =>
+    postCommand<typeof command.payload, { equippedItemInstanceId: string; slot: EquipmentSlot }>(
       `${playerPath(playerId)}/commands/equipment/equip`, command,
     ),
 
-  unequip: (playerId: string, command: GameCommandEnvelope<{ slot: string }>) =>
-    postCommand<typeof command.payload, { slot: string; itemInstanceId: string | null }>(
+  unequip: (playerId: string, command: GameCommandEnvelope<{ slot: EquipmentSlot }>) =>
+    postCommand<typeof command.payload, { slot: EquipmentSlot; itemInstanceId: string | null; itemId: string | null }>(
       `${playerPath(playerId)}/commands/equipment/unequip`, command,
     ),
 
