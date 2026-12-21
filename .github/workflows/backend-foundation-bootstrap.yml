@@ -1,0 +1,43 @@
+name: Backend foundation bootstrap
+
+on:
+  push:
+    branches:
+      - backend/phase-b-b0-1-foundation
+
+permissions:
+  contents: write
+
+jobs:
+  generate-lockfile:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: backend/phase-b-b0-1-foundation
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: Generate reproducible backend lockfile
+        working-directory: server
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Install exact backend dependency graph
+        run: npm ci --prefix server --no-audit --no-fund
+      - name: Validate Prisma schema
+        working-directory: server
+        run: npx prisma validate
+      - name: Build NestJS backend
+        run: npm run build --prefix server
+      - name: Commit generated lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add server/package-lock.json
+          if git diff --cached --quiet; then
+            echo "No lockfile changes to commit."
+          else
+            git commit -m "build(backend): add reproducible server lockfile"
+            git push origin HEAD:backend/phase-b-b0-1-foundation
+          fi
