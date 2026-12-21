@@ -4,7 +4,7 @@ import { ValidationPipe } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import cookieParser = require("cookie-parser");
 import express = require("express");
-import helmet = require("helmet");
+import helmet from "helmet";
 import { AppModule } from "./app.module";
 
 function validateProductionEnvironment() {
