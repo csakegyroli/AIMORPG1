@@ -14,6 +14,10 @@ export class ItemCatalogService {
     return this.byId.get(itemId) ?? null;
   }
 
+  getKnownIds(): string[] {
+    return Array.from(this.byId.keys());
+  }
+
   get size(): number {
     return this.byId.size;
   }
