@@ -6,3 +6,4 @@ dist/
 *.tsbuildinfo
 prisma/*.db
 src/catalog/item-catalog.generated.ts
+src/legacy-import/shipment-migration.generated.ts
