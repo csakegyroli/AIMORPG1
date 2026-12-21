@@ -13,7 +13,7 @@ process.env.NODE_ENV = "test";
 process.env.WEB_ORIGIN = "http://localhost:3000";
 
 test("API integration: session ownership, inventory/equipment commands and legacy GameSave compatibility", async () => {
-  const app = await NestFactory.create(AppModule, { logger: false });
+  const app = await NestFactory.create(AppModule, { logger: ["error", "warn"], abortOnError: false });
   app.setGlobalPrefix("api");
   app.use(cookieParser());
   app.useGlobalPipes(new ValidationPipe({
