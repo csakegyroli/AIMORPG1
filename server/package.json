@@ -2,7 +2,9 @@
   "name": "aimorpg-world-api",
   "version": "2.0.0-alpha.1",
   "private": true,
-  "engines": { "node": ">=22.0.0" },
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "description": "Server-authoritative account, save and AI narrative API for AImorpg",
   "scripts": {
     "start:dev": "nest start --watch",
@@ -14,7 +16,11 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate:dev": "prisma migrate dev",
     "prisma:migrate:deploy": "prisma migrate deploy",
-    "prisma:studio": "prisma studio"
+    "prisma:studio": "prisma studio",
+    "test": "npm run test:unit",
+    "test:unit": "node --test test/unit/*.test.cjs",
+    "test:postgres": "node --test test/postgres/*.test.cjs",
+    "test:api": "node --test test/api/*.test.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.0",
