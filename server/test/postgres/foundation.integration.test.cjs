@@ -359,6 +359,14 @@ test("PG-07 ugyanazon commandId eltérő payload esetén collision", async () =>
       }),
       (error) => statusOf(error) === 409 && error.getResponse().code === "COMMAND_ID_COLLISION",
     );
+    await assert.rejects(
+      f.commands.execute({
+        playerId: f.playerId, ownerId: f.ownerId, commandId, commandType: "test.collision.other",
+        expectedPlayerVersion: 1, payload: { value: 1 },
+        handler: async () => { throw new Error("commandType collision must not call the handler"); },
+      }),
+      (error) => statusOf(error) === 409 && error.getResponse().code === "COMMAND_ID_COLLISION",
+    );
     const player = await prisma.playerCharacter.findUnique({ where: { id: f.playerId } });
     assert.equal(player.version, 2);
     assert.equal(await prisma.idempotencyRecord.count({ where: { playerId: f.playerId } }), 1);
