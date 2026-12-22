@@ -94,5 +94,5 @@ jobs:
         run: npx playwright test --config=playwright.backend.config.cjs
       - name: Record PostgreSQL version and test run identity
         run: |
-          psql "$DATABASE_URL" -c "SHOW server_version;"
+          psql "${DATABASE_URL%%\?*}" -c "SHOW server_version;"
           echo "GITHUB_RUN_ID=$GITHUB_RUN_ID"
